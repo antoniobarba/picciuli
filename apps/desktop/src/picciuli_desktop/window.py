@@ -2,18 +2,47 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     import webview
 
-__all__ = ["DialogBridge", "create_window", "start"]
+__all__ = ["DialogBridge", "create_window", "missing_toolkit", "start"]
 
 FILE_TYPES = (
     "Picciuli books (*.db;*.sqlite;*.sqlite3)",
     "All files (*.*)",
 )
+
+TOOLKIT_HINT = (
+    'install Qt with `pip install "pywebview[qt]"`, or create the virtual '
+    "environment with --system-site-packages to use the GTK and WebKit2GTK "
+    "bindings of your distribution"
+)
+"""How to get a window on Linux, where pywebview needs Qt or GTK bindings."""
+
+
+def missing_toolkit() -> str | None:
+    """Return why no window can be shown, or `None` if pywebview has a toolkit."""
+    import importlib
+
+    import webview
+
+    # `webview.guilib` is shadowed by a variable of the same name in `webview`.
+    guilib = importlib.import_module("webview.guilib")
+    # pywebview logs a traceback for every toolkit it fails to load.
+    logger = logging.getLogger("pywebview")
+    disabled = logger.disabled
+    logger.disabled = True
+    try:
+        guilib.initialize()
+    except webview.WebViewException as error:
+        return str(error)
+    finally:
+        logger.disabled = disabled
+    return None
 
 
 class DialogBridge:

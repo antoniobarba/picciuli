@@ -94,6 +94,18 @@ def main(argv: Sequence[str] | None = None) -> None:
             f"{parser.prog}: the web app is missing from {WEB_DIR}; "
             "build it with `npm run build:desktop` in apps/web\n",
         )
+    if not args.browser:
+        from picciuli_desktop.window import TOOLKIT_HINT, missing_toolkit
+
+        problem = missing_toolkit()
+        if problem is not None:
+            hint = f" For a window, {TOOLKIT_HINT}." if sys.platform == "linux" else ""
+            sys.stderr.write(
+                f"{parser.prog}: cannot open a window: {problem}\n"
+                f"Opening Picciuli in your web browser instead.{hint}\n"
+            )
+            sys.stderr.flush()
+            args.browser = True
     preferences = Preferences.default()
     try:
         books = open_initial_book(args.book, preferences)

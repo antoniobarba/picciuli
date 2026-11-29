@@ -26,8 +26,12 @@ picciuli-desktop path/to/finance.db    # this file, created if missing
 | `--port N` | Listen on this port instead of a free one. |
 | `--debug` | Enable the developer tools of the window. |
 
-On Linux pywebview needs a GUI toolkit: install GTK with its WebKit bindings
-from your distribution, or `pip install "pywebview[qt]"`.
+On Linux, where Python has no built-in web view, the package installs Qt
+(`pywebview[qt]`: PyQt6 and Qt WebEngine wheels, no compiler needed). To use
+the GTK and WebKit2GTK bindings of your distribution instead, create the
+virtual environment with `--system-site-packages`; pywebview prefers GTK
+except in KDE sessions (`PYWEBVIEW_GUI=gtk` or `qt` forces a choice). If no
+toolkit can be loaded, the app says so and opens in your web browser.
 
 ## Your book
 

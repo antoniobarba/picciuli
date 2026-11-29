@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import importlib
 import json
+import logging
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -10,9 +12,13 @@ import webview
 
 import picciuli_desktop.preferences as preferences_module
 import picciuli_desktop.server as server_module
+import picciuli_desktop.window as window_module
 from desktop_tests.conftest import make_book
 from picciuli_desktop.__main__ import main
-from picciuli_desktop.window import DialogBridge
+from picciuli_desktop.window import DialogBridge, missing_toolkit
+
+# `webview.guilib` is shadowed by a variable of the same name in `webview`.
+GUILIB = importlib.import_module("webview.guilib")
 
 # Local requests must not go through a proxy configured on the machine.
 _OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -40,6 +46,8 @@ def app_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     web.mkdir()
     (web / "index.html").write_text("<div id=root></div>", encoding="utf-8")
     monkeypatch.setattr(server_module, "WEB_DIR", web)
+    # Tests never open a window, nor load a GUI toolkit.
+    monkeypatch.setattr(window_module, "missing_toolkit", lambda: None)
     return home
 
 
@@ -71,6 +79,30 @@ class TestMain:
         preferences = json.loads((app_home / "desktop.json").read_text("utf-8"))
         assert preferences["last_book"] == str(book.resolve())
         book.unlink()  # Fails on Windows if the app left the book open.
+
+    def test_no_window_toolkit_falls_back_to_the_browser(
+        self,
+        app_home: Path,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        seen: dict[str, object] = {}
+
+        def open_browser(url: str) -> bool:
+            base, _, token = url.partition("/#token=")
+            seen["book"] = json.loads(get(f"{base}/api/desktop/book", token=token)[1])
+            raise KeyboardInterrupt
+
+        monkeypatch.setattr(window_module, "missing_toolkit", lambda: "no GTK or Qt")
+        monkeypatch.setattr("webbrowser.open", open_browser)
+        main([str(tmp_path / "mine.db")])
+
+        # Without a window there are no native dialogs: paths are typed.
+        assert seen["book"]["native_dialogs"] is False  # type: ignore[index]
+        error = capsys.readouterr().err
+        assert "cannot open a window: no GTK or Qt" in error
+        assert "web browser instead" in error
 
     def test_missing_web_app(
         self, app_home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -130,3 +162,18 @@ class TestDialogBridge:
         bridge = DialogBridge()
         bridge._window = FakeWindow(result)  # type: ignore[assignment]
         assert bridge.choose_open() is None
+
+
+class TestMissingToolkit:
+    def test_toolkit_found(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(GUILIB, "initialize", lambda: None)
+        assert missing_toolkit() is None
+
+    def test_toolkit_missing(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        def fail() -> None:
+            assert logging.getLogger("pywebview").disabled
+            raise webview.WebViewException("no GTK or Qt")
+
+        monkeypatch.setattr(GUILIB, "initialize", fail)
+        assert missing_toolkit() == "no GTK or Qt"
+        assert not logging.getLogger("pywebview").disabled
