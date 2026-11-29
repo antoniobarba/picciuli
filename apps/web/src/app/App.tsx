@@ -2,12 +2,13 @@ import { QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-qu
 import type { UserManager } from 'oidc-client-ts';
 import { lazy, useMemo, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
-import { ApiError, createApi } from '../api/client';
+import { ApiError, createApi, type ApiClient } from '../api/client';
 import { ApiContext } from '../api/context';
 import { AuthProvider, useAuth } from '../auth/AuthProvider';
 import { isIdentityPath, IdentityScreen } from '../auth/IdentityScreen';
 import type { AppConfig } from '../config';
 import { ConfirmProvider, ToastProvider, useNotify } from '../components/feedback';
+import { useDesktop } from '../desktop/context';
 import { Overview } from '../screens/Overview';
 import { EditorsProvider } from './editors';
 import { LivePricesProvider } from './live';
@@ -68,7 +69,7 @@ function Gate({ config }: { config: AppConfig }) {
   return <Authenticated key={auth.user?.profile.sub} config={config} />;
 }
 
-function Splash() {
+export function Splash() {
   return (
     <div className="splash" aria-busy="true">
       <img src="/logo.svg" alt="" width="64" height="64" />
@@ -76,7 +77,7 @@ function Splash() {
   );
 }
 
-function Welcome({ children }: { children: React.ReactNode }) {
+export function Welcome({ children }: { children: React.ReactNode }) {
   return (
     <main className="welcome">
       <img src="/logo.svg" alt="" width="88" height="88" />
@@ -93,20 +94,26 @@ function shouldRetry(failures: number, error: unknown): boolean {
 
 /** Everything below exists only while signed in: a new session starts with an empty cache. */
 function Authenticated({ config }: { config: AppConfig }) {
-  const auth = useAuth();
-  const notify = useNotify();
-  const { getToken, handleUnauthorized } = auth;
+  const { getToken, handleUnauthorized } = useAuth();
   const api = useMemo(
     () => createApi({ baseUrl: config.apiUrl, getToken, onUnauthorized: handleUnauthorized }),
     [config.apiUrl, getToken, handleUnauthorized],
   );
+  return <Workspace api={api} />;
+}
+
+/** The screens of the app on one book, with their own query cache. */
+export function Workspace({ api }: { api: ApiClient }) {
+  const notify = useNotify();
+  // The desktop app works on a local file: being offline never stops it.
+  const local = useDesktop() !== null;
   const [queryClient] = useState(
     () =>
       new QueryClient({
         queryCache: new QueryCache({
           onError: (error, query) => {
             // Offline is announced by a banner; 401 leads to a renewal or the sign-in page.
-            if (query.meta?.quiet || !navigator.onLine) return;
+            if (query.meta?.quiet || (!local && !navigator.onLine)) return;
             if (error instanceof ApiError && error.status === 401) return;
             notify(error.message, { title: 'Cannot load data', kind: 'error' });
           },

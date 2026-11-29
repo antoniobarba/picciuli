@@ -77,6 +77,18 @@ cd apps/web && npm ci && npm run dev    # http://localhost:5173
 A React Progressive Web App on the API: it runs in any browser and installs on
 computers and phones. See [docs/web.md](docs/web.md).
 
+## Desktop app
+
+```bash
+pip install -e "apps/desktop[dev]"
+cd apps/web && npm ci && npm run build:desktop && cd ../..
+picciuli-desktop finance.db             # opens (or creates) this book
+```
+
+The same app in a native window, working offline on a database file of your
+choice, without login. It can also be built into a standalone executable. See
+[docs/desktop.md](docs/desktop.md).
+
 ## Documentation
 
 The documentation is generated with MkDocs from the Markdown pages in `docs/`

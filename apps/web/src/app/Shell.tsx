@@ -2,12 +2,13 @@ import * as Menu from '@radix-ui/react-dropdown-menu';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router';
 import { useRegisterSW } from 'virtual:pwa-register/react';
-import { useAuth } from '../auth/AuthProvider';
+import { useOptionalAuth } from '../auth/AuthProvider';
 import { displayName } from '../auth/oidc';
 import { useNotify } from '../components/feedback';
 import { icons } from '../components/icons';
 import { Modal } from '../components/Modal';
 import { Loading } from '../components/ui';
+import { useDesktop } from '../desktop/context';
 import { useHotkeys } from '../lib/useHotkeys';
 import { useCatchUp } from './catchUp';
 import { CommandPalette, type Command } from './CommandPalette';
@@ -100,7 +101,8 @@ function UpdateBanner() {
 
 export function Shell() {
   const navigate = useNavigate();
-  const auth = useAuth();
+  const auth = useOptionalAuth();
+  const desktop = useDesktop();
   const editors = useEditors();
   const live = useLivePrices();
   const notify = useNotify();
@@ -138,11 +140,20 @@ export function Shell() {
       { id: 'live', label: live.live ? 'Live prices off' : 'Live prices on', hint: 'l', run: toggleLive },
       { id: 'help', label: 'Keyboard shortcuts', hint: '?', run: () => setHelp(true) },
       ...(install ? [{ id: 'install', label: 'Install the app', run: install }] : []),
-      { id: 'signout', label: 'Sign out', run: () => void auth.signOut() },
+      ...(desktop
+        ? [
+            { id: 'open-book', label: 'Open a book?', run: () => void desktop.openBook() },
+            { id: 'new-book', label: 'New book?', run: () => void desktop.newBook() },
+            { id: 'save-copy', label: 'Save a copy of the book?', run: () => void desktop.saveCopy() },
+          ]
+        : []),
+      ...(auth ? [{ id: 'signout', label: 'Sign out', run: () => void auth.signOut() }] : []),
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [editors, navigate, live.live, install, auth.signOut],
+    [editors, navigate, live.live, install, auth?.signOut, desktop],
   );
+
+  const accountName = desktop ? desktop.book.name : displayName(auth?.user ?? null);
 
   const closeMore = () => setMore(false);
 
@@ -170,12 +181,14 @@ export function Shell() {
             ⌘
           </button>
           <Menu.Root modal={false}>
-            <Menu.Trigger className="avatar" aria-label="Account menu">
-              {displayName(auth.user).slice(0, 1).toUpperCase()}
+            <Menu.Trigger className="avatar" aria-label={desktop ? 'Book menu' : 'Account menu'}>
+              {accountName.slice(0, 1).toUpperCase()}
             </Menu.Trigger>
             <Menu.Portal>
               <Menu.Content className="menu" align="end" sideOffset={6}>
-                <Menu.Label className="menu-label">{displayName(auth.user)}</Menu.Label>
+                <Menu.Label className="menu-label" title={desktop?.book.path}>
+                  {accountName}
+                </Menu.Label>
                 <Menu.Item className="menu-item" onSelect={() => navigate('/settings')}>
                   Settings <kbd>s</kbd>
                 </Menu.Item>
@@ -188,17 +201,36 @@ export function Shell() {
                   </Menu.Item>
                 ) : null}
                 <Menu.Separator className="menu-separator" />
-                <Menu.Item className="menu-item" onSelect={() => void auth.signOut()}>
-                  Sign out
-                </Menu.Item>
+                {desktop ? (
+                  <>
+                    <Menu.Item className="menu-item" onSelect={() => void desktop.openBook()}>
+                      Open a book?
+                    </Menu.Item>
+                    <Menu.Item className="menu-item" onSelect={() => void desktop.newBook()}>
+                      New book?
+                    </Menu.Item>
+                    <Menu.Item className="menu-item" onSelect={() => void desktop.saveCopy()}>
+                      Save a copy?
+                    </Menu.Item>
+                  </>
+                ) : null}
+                {auth ? (
+                  <Menu.Item className="menu-item" onSelect={() => void auth.signOut()}>
+                    Sign out
+                  </Menu.Item>
+                ) : null}
               </Menu.Content>
             </Menu.Portal>
           </Menu.Root>
         </div>
       </header>
 
-      <UpdateBanner />
-      <OfflineBanner />
+      {desktop ? null : (
+        <>
+          <UpdateBanner />
+          <OfflineBanner />
+        </>
+      )}
 
       <main className="main" id="main">
         <Suspense fallback={<Loading />}>
@@ -263,11 +295,27 @@ export function Shell() {
               </button>
             </li>
           ) : null}
-          <li>
-            <button type="button" onClick={() => void auth.signOut()}>
-              {icons.signOut} Sign out
-            </button>
-          </li>
+          {desktop ? (
+            <>
+              <li>
+                <button type="button" onClick={() => void desktop.openBook()}>
+                  {icons.accounts} Open a book?
+                </button>
+              </li>
+              <li>
+                <button type="button" onClick={() => void desktop.newBook()}>
+                  {icons.accounts} New book?
+                </button>
+              </li>
+            </>
+          ) : null}
+          {auth ? (
+            <li>
+              <button type="button" onClick={() => void auth.signOut()}>
+                {icons.signOut} Sign out
+              </button>
+            </li>
+          ) : null}
         </ul>
       </Modal>
 

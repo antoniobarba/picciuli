@@ -8,6 +8,7 @@ npm ci
 npm run dev        # http://localhost:5173 (production API and login)
 npm test
 npm run build
+npm run build:desktop   # into the desktop app (apps/desktop), no login
 ```
 
 See the [user and developer guide](../../docs/web.md).

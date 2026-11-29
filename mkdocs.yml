@@ -15,6 +15,7 @@ nav:
   - Getting started: getting-started.md
   - Concepts: concepts.md
   - Web and mobile app: web.md
+  - Desktop app: desktop.md
   - API server: api-server.md
   - Deployment: deployment.md
   - Development: development.md

@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 import { unwrap } from '../api/client';
 import { useApi } from '../api/context';
 import { useNotify } from '../components/feedback';
+import { useDesktop } from '../desktop/context';
 import { todayDay } from '../lib/dates';
 import { catchUpMessage } from '../lib/schedules';
 
@@ -15,12 +16,14 @@ export function useCatchUp(): void {
   const api = useApi();
   const client = useQueryClient();
   const notify = useNotify();
+  // The desktop app records into a local file: no connection needed.
+  const local = useDesktop() !== null;
   const lastDay = useRef<string | null>(null);
 
   useEffect(() => {
     const run = async () => {
       const today = todayDay();
-      if (lastDay.current === today || !navigator.onLine) return;
+      if (lastDay.current === today || (!local && !navigator.onLine)) return;
       lastDay.current = today;
       try {
         const result = await unwrap(api.POST('/api/v1/schedules/catch-up', { body: { today } }));
@@ -58,5 +61,5 @@ export function useCatchUp(): void {
       document.removeEventListener('visibilitychange', onReturn);
       window.removeEventListener('online', onReturn);
     };
-  }, [api, client, notify]);
+  }, [api, client, notify, local]);
 }

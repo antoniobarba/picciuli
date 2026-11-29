@@ -128,6 +128,7 @@ npm run dev          # http://localhost:5173, against the production API and log
 npm test             # unit and component tests (Vitest)
 npm run lint && npm run typecheck
 npm run build        # production files in dist/, without source maps
+npm run build:desktop  # the same app for the desktop package (no login, no service worker)
 npm run api-types    # regenerate src/api/schema.d.ts after changing the API
 ```
 

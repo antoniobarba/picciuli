@@ -21,6 +21,9 @@ site/
 data/
 reports/
 
+# Web app built into the desktop package (npm run build:desktop)
+apps/desktop/src/picciuli_desktop/web/
+
 # Node (apps/web)
 node_modules/
 *.tsbuildinfo

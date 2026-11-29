@@ -8,14 +8,15 @@ apps/api/            multi-user REST API (FastAPI), tests in apps/api/api_tests,
                      committed OpenAPI schema in apps/api/openapi.json
 apps/web/            web and mobile front-end (React, TypeScript, PWA) with a
                      client generated from apps/api/openapi.json
+apps/desktop/        offline desktop app (pywebview): the API without login on
+                     a local book, tests in apps/desktop/desktop_tests
 deploy/              production stack (Docker Compose, Caddy, Zitadel) and scripts
 docs/, mkdocs.yml    this documentation
 pyproject.toml       uv workspace root + shared ruff / mypy / pytest configuration
 ```
 
-Native wrappers (for example Capacitor for the app stores or Tauri for a
-desktop installer) can be added next to it later; the web app is already
-installable everywhere.
+Native wrappers for the app stores (for example Capacitor) can be added next
+to it later; the web app is already installable everywhere.
 
 Clients use only the public API of the library.
 
@@ -24,6 +25,7 @@ Clients use only the public API of the library.
 ```bash
 pip install -e "packages/picciuli[dev,docs]"   # or: uv sync
 pip install -e "apps/api[dev]"                 # API server, Python 3.11+
+pip install -e "apps/desktop[dev]"             # desktop app, Python 3.11+
 
 pytest --cov             # tests with branch coverage (fails below 95 %)
 ruff check . && ruff format --check .

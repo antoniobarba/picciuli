@@ -26,6 +26,11 @@ export function useAuth(): AuthState {
   return context;
 }
 
+/** The sign-in state, or `null` where there is no login (the desktop app). */
+export function useOptionalAuth(): AuthState | null {
+  return useContext(AuthContext);
+}
+
 const CALLBACK_PATH = '/callback';
 const RENEW_MARGIN_SECONDS = 30;
 const RENEW_LOCK = 'picciuli-token-renewal';

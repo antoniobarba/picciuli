@@ -9,6 +9,7 @@ import { useConfirm, useNotify } from '../components/feedback';
 import { errorMessage, SelectField, TextField } from '../components/forms';
 import { Modal } from '../components/Modal';
 import { Loading, PageHeader } from '../components/ui';
+import { useDesktop, type DesktopSession } from '../desktop/context';
 import { ImportForm } from '../forms/ImportForm';
 import { todayDay } from '../lib/dates';
 import { COST_METHOD_LABELS, periodRange } from '../lib/format';
@@ -23,12 +24,13 @@ const COST_OPTIONS = (Object.keys(COST_METHOD_LABELS) as CostMethod[]).map((valu
 
 export function Settings() {
   const settings = useSettings();
+  const desktop = useDesktop();
   return (
     <div className="page narrow">
       <PageHeader title="Settings" />
       {settings.data ? <BookSettingsForm key={JSON.stringify(settings.data)} settings={settings.data} /> : <Loading />}
       {settings.data ? <MonthlyPeriodsForm settings={settings.data} /> : null}
-      <AccountSection />
+      {desktop ? <BookFileSection desktop={desktop} /> : <AccountSection />}
     </div>
   );
 }
@@ -367,6 +369,59 @@ function AccountSection() {
       <p className="muted small card-note">
         The export is a Picciuli database file that opens with the Picciuli library. Import loads such a file,
         merging it with your data or replacing it.
+      </p>
+      <ImportForm
+        key={importFile ? `${importFile.name}:${importFile.lastModified}` : 'none'}
+        file={importFile}
+        onClose={() => setImportFile(null)}
+      />
+    </section>
+  );
+}
+
+/** The desktop app's counterpart of the account: the book file on this computer. */
+function BookFileSection({ desktop }: { desktop: DesktopSession }) {
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const filePicker = useRef<HTMLInputElement>(null);
+
+  return (
+    <section className="card">
+      <div className="card-header">
+        <h2>Your book</h2>
+      </div>
+      <dl className="facts">
+        <dt>File</dt>
+        <dd className="small mono">{desktop.book.path}</dd>
+      </dl>
+      <div className="form-actions wrap">
+        <button type="button" className="button" onClick={() => void desktop.openBook()}>
+          Open a book…
+        </button>
+        <button type="button" className="button" onClick={() => void desktop.newBook()}>
+          New book…
+        </button>
+        <button type="button" className="button" onClick={() => void desktop.saveCopy()}>
+          Save a copy…
+        </button>
+        <button type="button" className="button" onClick={() => filePicker.current?.click()}>
+          Import data (SQLite)
+        </button>
+        <input
+          ref={filePicker}
+          type="file"
+          accept=".db,.sqlite,.sqlite3,application/vnd.sqlite3,application/x-sqlite3"
+          hidden
+          aria-label="Database file to import"
+          onChange={(event) => {
+            setImportFile(event.target.files?.[0] ?? null);
+            event.target.value = '';
+          }}
+        />
+      </div>
+      <p className="muted small card-note">
+        Everything is saved in this file as you go, and nothing leaves your computer. The file opens with the Picciuli
+        library and imports into the web app. Import loads another book, merging it with this one or replacing its
+        data. To delete a book, delete its file.
       </p>
       <ImportForm
         key={importFile ? `${importFile.name}:${importFile.lastModified}` : 'none'}

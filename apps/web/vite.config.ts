@@ -5,6 +5,9 @@ import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
+  // `vite build --mode desktop` builds the web app into the picciuli-desktop
+  // package: served locally, without login nor service worker.
+  const desktop = mode === 'desktop';
   // In development the API is reached through this proxy, so its CORS
   // settings do not need to list the local origin.
   const apiTarget = env.PICCIULI_API_PROXY || 'https://api.picciuli.party';
@@ -13,6 +16,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       VitePWA({
+        disable: desktop,
         registerType: 'prompt',
         injectRegister: false,
         pwaAssets: { config: true, overrideManifestIcons: true },
@@ -47,6 +51,8 @@ export default defineConfig(({ mode }) => {
     },
     build: {
       target: 'es2022',
+      outDir: desktop ? '../desktop/src/picciuli_desktop/web' : 'dist',
+      emptyOutDir: true,
       // Source maps are not published; set PICCIULI_SOURCEMAP=true to debug a local build.
       sourcemap: env.PICCIULI_SOURCEMAP === 'true',
     },
