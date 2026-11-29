@@ -74,7 +74,7 @@ jobs:
       - run: npm run build
 
   docker:
-    # Master is built again by Deploy; keep image smoke tests at the PR gate.
+    # The images are no longer deployed: keep their smoke tests at the PR gate.
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
@@ -160,3 +160,94 @@ jobs:
       - name: Deploy documentation
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  # Desktop release of every push to master: a draft release first, the Linux
+  # and Windows packages uploaded to it, then published (or deleted on failure).
+  release-draft:
+    needs: [lint, test, web]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.draft.outputs.tag }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: draft
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("apps/desktop/pyproject.toml", "rb"))["project"]["version"])')
+          tag="desktop-v$version-build.$GITHUB_RUN_NUMBER"
+          gh release create "$tag" --draft --target "$GITHUB_SHA" \
+            --title "Picciuli $version (build $GITHUB_RUN_NUMBER)" \
+            --notes "Desktop app for Linux and Windows, built from $GITHUB_SHA. Unpack the archive and start Picciuli (Picciuli.exe on Windows)."
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  desktop:
+    needs: release-draft
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ needs.release-draft.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: "**/pyproject.toml"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Build the Linux package
+        if: runner.os == 'Linux'
+        run: bash apps/desktop/build-linux.sh
+        env:
+          PYTHON: python
+      - name: Build the Windows package
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./apps/desktop/build-windows.ps1 -Python python
+      - name: Upload to the draft release
+        shell: bash
+        run: |
+          shopt -s nullglob
+          files=(apps/desktop/dist/Picciuli-*.tar.gz apps/desktop/dist/Picciuli-*.zip)
+          if [ ${#files[@]} -eq 0 ]; then echo "no package was built" >&2; exit 1; fi
+          gh release upload "$TAG" "${files[@]}" --clobber
+
+  release:
+    needs: [release-draft, desktop]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Publish the release
+        run: gh release edit "${{ needs.release-draft.outputs.tag }}" --draft=false --latest
+
+  release-discard:
+    needs: [release-draft, desktop]
+    if: (failure() || cancelled()) && needs.release-draft.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Delete the draft release
+        run: gh release delete "${{ needs.release-draft.outputs.tag }}" --yes

@@ -297,11 +297,11 @@ export function useDebts(today: Day) {
   });
 }
 
-/** The snowball and avalanche plans for the given options. */
-export function useDebtPlans(body: DebtPlanIn, enabled = true) {
+/** The payoff plan (highest interest rate first) for the given options. */
+export function useDebtPlan(body: DebtPlanIn, enabled = true) {
   const api = useApi();
   return useQuery({
-    queryKey: ['debt-plans', body],
+    queryKey: ['debt-plan', body],
     queryFn: () => unwrap(api.POST('/api/v1/debts/plan', { body })),
     placeholderData: keepPreviousData,
     enabled,

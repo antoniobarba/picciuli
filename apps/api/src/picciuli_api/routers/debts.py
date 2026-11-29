@@ -6,7 +6,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, status
 
-from picciuli import UNSET, LumpSum, PayoffStrategy
+from picciuli import UNSET, LumpSum
 from picciuli.limits import MAX_AMOUNT
 from picciuli_api.deps import BookDep
 from picciuli_api.schemas.accounts import AccountOut
@@ -14,7 +14,6 @@ from picciuli_api.schemas.base import Date, PathId, QueryDate, QueryId
 from picciuli_api.schemas.debts import (
     DebtPlanIn,
     DebtPlanOut,
-    DebtPlansOut,
     DebtStatusOut,
     LoanPaymentIn,
     LoanPaymentSplitOut,
@@ -49,25 +48,17 @@ def list_debts(book: BookDep, today: QueryDate = None) -> list[DebtStatusOut]:
 
 
 @router.post("/plan")
-def plan_payoff(book: BookDep, body: DebtPlanIn) -> DebtPlansOut:
-    """Simulate paying off every debt with the snowball and avalanche strategies."""
-    lump_sums = [LumpSum(item.date, item.amount) for item in body.lump_sums]
-
-    def plan(strategy: PayoffStrategy) -> DebtPlanOut:
-        return DebtPlanOut.model_validate(
-            book.debts.plan(
-                strategy=strategy,
-                extra=body.extra,
-                lump_sums=lump_sums,
-                rollover=body.rollover,
-                rollover_percent=body.rollover_percent,
-                today=body.today,
-            )
+def plan_payoff(book: BookDep, body: DebtPlanIn) -> DebtPlanOut:
+    """Simulate paying off the debts, highest interest rate first (avalanche)."""
+    return DebtPlanOut.model_validate(
+        book.debts.plan(
+            extra=body.extra,
+            lump_sums=[LumpSum(item.date, item.amount) for item in body.lump_sums],
+            rollover=body.rollover,
+            rollover_percent=body.rollover_percent,
+            min_rate=body.min_rate,
+            today=body.today,
         )
-
-    return DebtPlansOut(
-        snowball=plan(PayoffStrategy.SNOWBALL),
-        avalanche=plan(PayoffStrategy.AVALANCHE),
     )
 
 

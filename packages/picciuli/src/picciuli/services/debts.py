@@ -48,7 +48,6 @@ from picciuli.model import (
     ExternalSplit,
     LoanPaymentSplit,
     LumpSum,
-    PayoffStrategy,
     PlanMonth,
     Rollover,
     ScheduleFrequency,
@@ -76,7 +75,7 @@ CARD_KINDS = (DebtLinkKind.CARD_INTEREST, DebtLinkKind.CARD_MIN_PAYMENT)
 # --- Validation -----------------------------------------------------------------
 
 
-def _choice(value: object, enum_type: type[PayoffStrategy] | type[Rollover]) -> object:
+def _choice(value: object, enum_type: type[Rollover]) -> object:
     try:
         return enum_type(value)
     except ValueError:
@@ -685,8 +684,8 @@ class DebtService:
     charges (such as an insurance premium),
     proposes the interest charge and the minimum payment of credit cards for
     confirmation (as recurring transactions that wait for it), forecasts when
-    each debt is paid off, and simulates paying them all off with the
-    snowball or avalanche strategy.
+    each debt is paid off, and simulates paying them off highest interest
+    rate first (the avalanche method).
     """
 
     def __init__(self, uow: UnitOfWork) -> None:
@@ -802,32 +801,38 @@ class DebtService:
     def plan(
         self,
         *,
-        strategy: PayoffStrategy | str = PayoffStrategy.AVALANCHE,
         extra: int = 0,
         lump_sums: Sequence[LumpSum] = (),
         rollover: Rollover | str = Rollover.FULL,
         rollover_percent: Decimal | None = None,
+        min_rate: Decimal | None = None,
         today: dt.date | None = None,
     ) -> DebtPlan:
-        """Simulate paying off every open liability with terms and a balance owed.
+        """Simulate paying off the open liabilities with terms and a balance owed.
+
+        What is left of the budget after the minimum payments goes to the
+        debt with the highest interest rate first (the avalanche method).
 
         Args:
-            strategy: Which debt gets the money left after the minimum
-                payments.
             extra: Extra payment every month (zero or positive).
             lump_sums: One-off extra payments, at most 100.
             rollover: What happens to the payment of a paid-off debt.
             rollover_percent: With `Rollover.PARTIAL`, the percentage of it
                 that goes to the next debt (0 to 100); defaults to 50.
+            min_rate: Leave out the debts whose annual interest rate (in
+                percent, 0 to 1000) is lower, with their minimum payments,
+                for example a cheap mortgage; `None` keeps every debt.
             today: The current day; defaults to the actual date. The plan
                 starts the following month.
 
         Raises:
             ValidationError: If an argument is invalid.
         """
-        strategy = PayoffStrategy(_choice(strategy, PayoffStrategy))
         rollover = Rollover(_choice(rollover, Rollover))
         extra = v.non_negative_amount(extra, "extra")
+        threshold = (
+            None if min_rate is None else _percent(min_rate, "minimum rate", MAX_RATE)
+        )
         percent = None
         if rollover is Rollover.PARTIAL:
             percent = (
@@ -855,15 +860,17 @@ class DebtService:
             lumps[number] = lumps.get(number, 0) + value
         with self._uow.session() as session:
             balances = account_balances(session, until=today)
-            debts = [
+            owing = [
                 _plan_debt(row, balances[row.id])
                 for row in _debt_rows(session)
                 if balances[row.id] < 0
             ]
+        debts = [
+            debt for debt in owing if threshold is None or debt.annual_rate >= threshold
+        ]
         outcome = _debt.simulate(
             debts,
             first_month=first,
-            strategy=strategy,
             extra=extra,
             lump_sums=lumps,
             rollover=rollover,
@@ -887,7 +894,6 @@ class DebtService:
         )
         last = [p.payoff for p in payoffs]
         return DebtPlan(
-            strategy=strategy,
             rollover=rollover,
             rollover_percent=percent,
             extra=extra,
@@ -900,6 +906,7 @@ class DebtService:
             total_interest=sum(outcome.interest),
             total_paid=sum(outcome.paid),
             total_charges=sum(outcome.charges),
+            min_rate=threshold,
         )
 
     def loan_payment_split(

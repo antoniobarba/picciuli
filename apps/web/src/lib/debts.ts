@@ -1,8 +1,8 @@
 /** Debts: account types, debt terms drafts, payoff labels and planner choices. */
 
-import type { Account, AccountType, DebtChargeIn, DebtTermsIn, Rollover } from '../api/types';
+import type { Account, AccountType, DebtChargeIn, DebtStatus, DebtTermsIn, Rollover } from '../api/types';
 import { monthName, parts, type Day } from './dates';
-import { InputError, NONE_ID, optionalAmount } from './forms';
+import { InputError, NONE_ID, optionalAmount, parseDate } from './forms';
 import { parseDecimal, type MoneyFormat } from './money';
 
 export const LIABILITY_TYPES: ReadonlySet<AccountType> = new Set([
@@ -237,7 +237,7 @@ export const ROLLOVER_CHOICES: readonly RolloverChoice[] = [
   {
     value: 'full',
     label: 'Roll it into the next debt',
-    pros: 'Fastest payoff and the least interest: the classic snowball or avalanche.',
+    pros: 'Fastest payoff and the least interest.',
     cons: 'Your monthly debt payments stay the same until every debt is gone.',
   },
   {
@@ -253,3 +253,65 @@ export const ROLLOVER_CHOICES: readonly RolloverChoice[] = [
     cons: 'Neither the fastest payoff nor the most monthly cash.',
   },
 ];
+
+/** The annual rate of a debt, in percent. */
+export function debtRate(debt: DebtStatus): number {
+  return Number(debt.account.debt_terms?.annual_rate ?? 0);
+}
+
+/** Highest rate first, then smallest balance: the order the payoff plan pays them in. */
+export function byPayoffOrder(a: DebtStatus, b: DebtStatus): number {
+  return debtRate(b) - debtRate(a) || a.owed - b.owed || a.account.id - b.account.id;
+}
+
+/** The typed rate below which debts are left out, as a plain decimal string, or `null` for none. */
+export function parseMinRate(text: string): string | null {
+  return text.trim() ? parsePercent(text, 'minimum rate') : null;
+}
+
+/** Whether a debt is left out by the minimum rate. */
+export function belowRate(debt: DebtStatus, minRate: string | null): boolean {
+  return minRate !== null && debtRate(debt) < Number(minRate);
+}
+
+/** Most one-off payments in a plan, as the API accepts. */
+export const MAX_LUMP_SUMS = 100;
+
+/** A one-off payment of the payoff planner, as typed. */
+export interface LumpDraft {
+  date: string;
+  amount: string;
+}
+
+/** The one-off payments to remember, relative dates (`+30`, `today`) fixed to the day they mean now. */
+export function lumpsToStore(drafts: readonly LumpDraft[], today: Day): LumpDraft[] {
+  return drafts.map((draft) => {
+    try {
+      return { ...draft, date: parseDate(draft.date, today) };
+    } catch {
+      return draft;
+    }
+  });
+}
+
+/** The remembered one-off payments that are still to come; anything malformed is dropped. */
+export function restoreLumps(stored: unknown, today: Day): LumpDraft[] {
+  if (!Array.isArray(stored)) return [];
+  return stored
+    .filter(
+      (item): item is LumpDraft =>
+        typeof item === 'object' &&
+        item !== null &&
+        typeof (item as LumpDraft).date === 'string' &&
+        typeof (item as LumpDraft).amount === 'string',
+    )
+    .filter((item) => {
+      try {
+        return parseDate(item.date, today) >= today;
+      } catch {
+        return true;
+      }
+    })
+    .slice(0, MAX_LUMP_SUMS)
+    .map(({ date, amount }) => ({ date, amount }));
+}

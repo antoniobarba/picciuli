@@ -15,7 +15,7 @@ from decimal import Decimal
 from typing import Final
 
 from picciuli import _calendar
-from picciuli.model import PayoffStrategy, Rollover
+from picciuli.model import Rollover
 
 MAX_PLAN_MONTHS: Final = 1200
 """Longest simulated plan: 100 years."""
@@ -164,12 +164,8 @@ class PlanResult:
     charges: tuple[int, ...]
 
 
-def payoff_order(
-    debts: Sequence[PlanDebt], strategy: PayoffStrategy
-) -> tuple[PlanDebt, ...]:
-    """The order in which `strategy` targets extra payments."""
-    if strategy is PayoffStrategy.SNOWBALL:
-        return tuple(sorted(debts, key=lambda d: (d.owed, -d.annual_rate, d.id)))
+def payoff_order(debts: Sequence[PlanDebt]) -> tuple[PlanDebt, ...]:
+    """The order extra payments target: highest interest rate first (avalanche)."""
     return tuple(sorted(debts, key=lambda d: (-d.annual_rate, d.owed, d.id)))
 
 
@@ -177,7 +173,6 @@ def simulate(
     debts: Sequence[PlanDebt],
     *,
     first_month: dt.date,
-    strategy: PayoffStrategy = PayoffStrategy.AVALANCHE,
     extra: int = 0,
     lump_sums: Mapping[int, int] | None = None,
     rollover: Rollover = Rollover.FULL,
@@ -194,7 +189,7 @@ def simulate(
     `rollover` rule as minimum payments shrink, plus the lump sum of the
     month (`lump_sums` maps 0-based month numbers to amounts).
     """
-    order = payoff_order(debts, strategy)
+    order = payoff_order(debts)
     lumps = lump_sums or {}
     balances = [d.owed for d in order]
     interest = [0] * len(order)

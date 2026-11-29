@@ -67,8 +67,8 @@ _TAGS: list[dict[str, Any]] = [
     },
     {
         "name": "debts",
-        "description": "Debt payoff forecasts, snowball and avalanche plans, "
-        "loan payments.",
+        "description": "Debt payoff forecasts, payoff plans (highest rate "
+        "first), loan payments.",
     },
     {
         "name": "goals",

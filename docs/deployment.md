@@ -11,10 +11,14 @@ The production stack runs on one Linux server with Docker Compose:
 | `zitadel-login` | Zitadel's login pages                                        |
 | `postgres`      | Zitadel's database (not reachable from outside)              |
 
-Every push to `master` runs CI; when it passes, the **Deploy** workflow builds
-the API and web images from the same commit, pushes them to GitHub Container
-Registry (`ghcr.io`) and updates the server over SSH. The user databases live
-in `/opt/picciuli/data/picciuli/users` and are backed up every night.
+The automatic deployment was removed: CI no longer builds, pushes or deploys
+the API and web images, and the hosted web server is no longer available. Use
+the [desktop app](desktop.md) instead. This page is kept as a reference for
+self-hosting: build and push the images yourself (`apps/api/Dockerfile` and
+`apps/web/Dockerfile`), then deploy them on the server with `deploy.sh`. The
+steps below that mention the **Deploy** workflow and its GitHub settings no
+longer apply. The user databases live in `/opt/picciuli/data/picciuli/users`
+and are backed up every night.
 
 ## 1. Domain name
 

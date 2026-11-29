@@ -140,6 +140,11 @@ commit. Three boundaries still need explicit compatibility handling:
       bodies and responses in place (requests still sending it get `422`);
       use `/v1/goals` instead. Deploy the server and the web app together and
       reload installed apps after the upgrade.
+    - Exception: `POST /v1/debts/plan` returns a single plan (highest
+      interest rate first) instead of `{snowball, avalanche}`, and plans no
+      longer have a `strategy`. Deploy the server and the web app together.
 3. **Third-party users** of the published `picciuli` package rely on semver.
     The `goal` argument and attribute of accounts were removed in favour of
-    [`Book.goals`][picciuli.Book.goals].
+    [`Book.goals`][picciuli.Book.goals]. `PayoffStrategy`, the `strategy`
+    argument of `DebtService.plan` and `DebtPlan.strategy` were removed:
+    plans always pay the highest interest rate first.

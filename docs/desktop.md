@@ -26,8 +26,12 @@ picciuli-desktop path/to/finance.db    # this file, created if missing
 | `--port N` | Listen on this port instead of a free one. |
 | `--debug` | Enable the developer tools of the window. |
 
-On Linux pywebview needs a GUI toolkit: install GTK with its WebKit bindings
-from your distribution, or `pip install "pywebview[qt]"`.
+On Linux, where Python has no built-in web view, the package installs Qt
+(`pywebview[qt]`: PyQt6 and Qt WebEngine wheels, no compiler needed). To use
+the GTK and WebKit2GTK bindings of your distribution instead, create the
+virtual environment with `--system-site-packages`; pywebview prefers GTK
+except in KDE sessions (`PYWEBVIEW_GUI=gtk` or `qt` forces a choice). If no
+toolkit can be loaded, the app says so and opens in your web browser.
 
 ## Your book
 
@@ -77,10 +81,27 @@ The book itself is not encrypted: protect it like any other personal file.
 
 ## Standalone executable
 
+One command builds it from a clean checkout, in a reusable build environment
+(`apps/desktop/.build-venv`), and packs it in an archive:
+
+```bash
+apps/desktop/build-linux.sh                   # Linux: dist/Picciuli-<version>-linux-<arch>.tar.gz
+```
+
+```powershell
+.\apps\desktop\build-windows.ps1              # Windows: dist\Picciuli-<version>-windows-<arch>.zip
+```
+
+Both need Python 3.11+ and Node 20.19+ or 22; pass `--onefile` / `-OneFile`
+or `--skip-web` / `-SkipWeb` through to `build.py`. By hand:
+
 ```bash
 pip install -e "apps/desktop[build]"   # adds PyInstaller
 python apps/desktop/build.py           # builds the web app, then the executable
 ```
+
+Every push to `master` that passes CI publishes a GitHub release with both
+archives (tag `desktop-v<version>-build.<run number>`).
 
 The result, `apps/desktop/dist/Picciuli`, needs no Python: copy the folder
 anywhere and start `Picciuli` (`Picciuli.exe` on Windows). Use `--onefile`

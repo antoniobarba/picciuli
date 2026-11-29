@@ -4618,7 +4618,7 @@
           "debts"
         ],
         "summary": "Plan Payoff",
-        "description": "Simulate paying off every debt with the snowball and avalanche strategies.",
+        "description": "Simulate paying off the debts, highest interest rate first (avalanche).",
         "operationId": "plan_payoff_api_v1_debts_plan_post",
         "requestBody": {
           "content": {
@@ -4636,7 +4636,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DebtPlansOut"
+                  "$ref": "#/components/schemas/DebtPlanOut"
                 }
               }
             }
@@ -11364,6 +11364,24 @@
             "title": "Rollover Percent",
             "description": "With a partial rollover, the percentage of a paid-off debt's payment that goes to the next one (default 50)."
           },
+          "min_rate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,4}(\\.[0-9]{1,8})?$"
+              },
+              {
+                "type": "number",
+                "maximum": 1000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Rate",
+            "description": "Leave out the debts with a lower annual interest rate (percent), with their minimum payments; `null` keeps every debt."
+          },
           "today": {
             "anyOf": [
               {
@@ -11385,9 +11403,6 @@
       },
       "DebtPlanOut": {
         "properties": {
-          "strategy": {
-            "$ref": "#/components/schemas/PayoffStrategy"
-          },
           "rollover": {
             "$ref": "#/components/schemas/Rollover"
           },
@@ -11401,6 +11416,18 @@
               }
             ],
             "title": "Rollover Percent"
+          },
+          "min_rate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Rate",
+            "description": "Debts with a lower annual rate are left out; `null` if none."
           },
           "extra": {
             "type": "integer",
@@ -11452,9 +11479,9 @@
         },
         "type": "object",
         "required": [
-          "strategy",
           "rollover",
           "rollover_percent",
+          "min_rate",
           "extra",
           "monthly_budget",
           "debts",
@@ -11465,24 +11492,7 @@
           "total_charges"
         ],
         "title": "DebtPlanOut",
-        "description": "A month-by-month payoff simulation."
-      },
-      "DebtPlansOut": {
-        "properties": {
-          "snowball": {
-            "$ref": "#/components/schemas/DebtPlanOut"
-          },
-          "avalanche": {
-            "$ref": "#/components/schemas/DebtPlanOut"
-          }
-        },
-        "type": "object",
-        "required": [
-          "snowball",
-          "avalanche"
-        ],
-        "title": "DebtPlansOut",
-        "description": "The snowball and avalanche strategies, side by side."
+        "description": "A month-by-month payoff simulation, highest interest rate first."
       },
       "DebtStatusOut": {
         "properties": {
@@ -13074,15 +13084,6 @@
         ],
         "title": "OccurrenceOut",
         "description": "A day on which a recurring transaction is (or was) due."
-      },
-      "PayoffStrategy": {
-        "type": "string",
-        "enum": [
-          "snowball",
-          "avalanche"
-        ],
-        "title": "PayoffStrategy",
-        "description": "Which debt a [`DebtPlan`][picciuli.model.DebtPlan] pays off first."
       },
       "PeriodChangeKind": {
         "type": "string",
@@ -15245,7 +15246,7 @@
     },
     {
       "name": "debts",
-      "description": "Debt payoff forecasts, snowball and avalanche plans, loan payments."
+      "description": "Debt payoff forecasts, payoff plans (highest rate first), loan payments."
     },
     {
       "name": "goals",

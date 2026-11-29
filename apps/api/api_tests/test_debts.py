@@ -167,7 +167,7 @@ def test_loan_payments_and_plans(alice: TestClient) -> None:
     ]
     assert debts[0]["payoff"] is not None
 
-    plans = alice.post(
+    plan = alice.post(
         f"{API}/debts/plan",
         json={
             "extra": 10000,
@@ -175,9 +175,17 @@ def test_loan_payments_and_plans(alice: TestClient) -> None:
             "today": "2025-01-31",
         },
     ).json()
-    assert plans["avalanche"]["debts"][0]["account_id"] != mortgage["id"]
-    assert plans["snowball"]["strategy"] == "snowball"
-    assert plans["avalanche"]["months"][0]["month"] == "2025-02-01"
+    assert [d["account_id"] for d in plan["debts"]][-1] == mortgage["id"]
+    assert plan["min_rate"] is None
+    assert plan["months"][0]["month"] == "2025-02-01"
+    cards_only = alice.post(
+        f"{API}/debts/plan", json={"min_rate": "3.5", "today": "2025-01-31"}
+    ).json()
+    assert cards_only["min_rate"] == "3.5"
+    assert mortgage["id"] not in [d["account_id"] for d in cards_only["debts"]]
+    assert len(cards_only["debts"]) == 1
+    response = alice.post(f"{API}/debts/plan", json={"min_rate": "-1"})
+    assert response.status_code == 422
 
     schedule = alice.post(
         f"{API}/schedules",
@@ -241,7 +249,7 @@ def test_loan_payments_include_fixed_charges(alice: TestClient) -> None:
     (debt,) = alice.get(f"{API}/debts", params={"today": "2026-11-16"}).json()
     assert debt["charges_to_payoff"] > 0
     plan = alice.post(f"{API}/debts/plan", json={"today": "2026-11-16"}).json()
-    assert plan["avalanche"]["total_charges"] == debt["charges_to_payoff"]
+    assert plan["total_charges"] == debt["charges_to_payoff"]
 
     response = alice.patch(
         f"{API}/accounts/{loan['id']}",

@@ -214,10 +214,11 @@ off at its minimum payment, with interest.
 [`plan`][picciuli.services.DebtService.plan] simulates paying them all off
 month by month: every debt accrues interest and gets its minimum payment, and
 what is left of the budget (the first month's minimum payments, plus an extra
-payment every month and one-off lump sums) goes to one debt at a time:
-
-- **snowball**: the smallest balance first, for quick wins;
-- **avalanche**: the highest interest rate first, for the least interest.
+payment every month and one-off lump sums) goes to the debt with the highest
+interest rate first (the *avalanche* method), which costs the least interest.
+`min_rate` leaves out the debts with a lower rate, with their minimum
+payments: a cheap mortgage, for example, can be paid as agreed while the
+plan targets the expensive debts.
 
 A loan's fixed charges are paid every month it is still owed, as part of its
 payment, but do not reduce it: the forecasts and the plans report them apart

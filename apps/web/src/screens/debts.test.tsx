@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Account, DebtPlan, Schedule } from '../api/types';
 import { EditorsProvider } from '../app/editors';
 import { AccountForm } from '../forms/AccountForm';
@@ -56,11 +56,11 @@ const mortgage = account(3, 'Mortgage', 'mortgage', {
   debt_terms: { ...terms, annual_rate: '3', payment: 80000, charges: [insurance] },
 });
 
-function plan(strategy: DebtPlan['strategy'], interest: number, order: number[]): DebtPlan {
+function plan(interest: number, order: number[]): DebtPlan {
   return {
-    strategy,
     rollover: 'full',
     rollover_percent: null,
+    min_rate: null,
     extra: 0,
     monthly_budget: 83000,
     debts: order.map((id, index) => ({
@@ -112,7 +112,7 @@ const routes = {
       charges_to_payoff: null,
     },
   ],
-  'POST /api/v1/debts/plan': { snowball: plan('snowball', 50000, [2, 3]), avalanche: plan('avalanche', 40000, [2, 3]) },
+  'POST /api/v1/debts/plan': plan(40000, [2, 3]),
   'GET /api/v1/debts/3/payment-split': {
     account_id: 3,
     date: '2026-11-05',
@@ -125,9 +125,10 @@ const routes = {
 };
 
 describe('Debts screen', () => {
-  it('shows every debt and compares the two strategies', async () => {
-    const user = userEvent.setup();
-    const { requests } = renderWithApi(
+  beforeEach(() => localStorage.clear());
+
+  function renderDebts() {
+    return renderWithApi(
       <MemoryRouter>
         <EditorsProvider>
           <Debts />
@@ -135,14 +136,24 @@ describe('Debts screen', () => {
       </MemoryRouter>,
       routes,
     );
+  }
+
+  it('shows every debt, highest rate first, and the payoff plan', async () => {
+    const user = userEvent.setup();
+    const { requests } = renderDebts();
     const card = await screen.findByRole('region', { name: 'Visa' });
     expect(card).toHaveTextContent('-€1,500.00');
     expect(card).toHaveTextContent('19.9% a year');
     expect(card).toHaveTextContent('Apr 2030');
     expect(card).toHaveTextContent('75%');
     expect(within(screen.getByRole('region', { name: 'Mortgage' })).getByText('—')).toBeInTheDocument();
-    expect(await screen.findByText('Avalanche saves €100.00 of interest.')).toBeInTheDocument();
+    const overview = screen.getByRole('region', { name: 'Debts overview' });
+    expect(overview).toHaveTextContent('2 debts, owing -€151,500.00');
+    expect(overview).toHaveTextContent('1 never paid off at the minimum');
+    const order = await screen.findByRole('table', { name: 'Payoff order' });
+    expect(within(order).getAllByRole('row')[1]).toHaveTextContent('Visa19.9%');
     expect(screen.getByText(/so you pay €845\.00 a month/)).toBeInTheDocument();
+    expect(screen.queryByText(/snowball/i)).not.toBeInTheDocument();
 
     await user.type(screen.getByLabelText('Extra amount'), '100');
     await user.click(screen.getByLabelText(/Free it up/));
@@ -152,8 +163,47 @@ describe('Debts screen', () => {
         rollover: 'none',
         rollover_percent: null,
         lump_sums: [],
+        min_rate: null,
       }),
     );
+  });
+
+  it('leaves out the debts below a rate and remembers it with the one-off payments', async () => {
+    const user = userEvent.setup();
+    const first = renderDebts();
+    await screen.findByRole('region', { name: 'Mortgage' });
+    await user.type(screen.getByLabelText('Leave out debts below (% a year)'), '5');
+    expect(screen.queryByRole('region', { name: 'Mortgage' })).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Visa' })).toBeInTheDocument();
+    expect(screen.getByText(/1 left out of the list and the plan: Mortgage \(3%\)/)).toBeInTheDocument();
+    expect(screen.getByText(/minimum payments \(€45\.00 a month\)/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '+ Add' }));
+    await user.clear(screen.getByLabelText('Payment 1 date'));
+    await user.type(screen.getByLabelText('Payment 1 date'), '2099-06-01');
+    await user.type(screen.getByLabelText('Payment 1 amount'), '500');
+    await waitFor(() =>
+      expect(first.requests.filter((r) => r.path === '/api/v1/debts/plan').at(-1)?.body).toMatchObject({
+        min_rate: '5',
+        lump_sums: [{ date: '2099-06-01', amount: 50000 }],
+      }),
+    );
+    first.unmount();
+
+    const second = renderDebts();
+    await screen.findByRole('region', { name: 'Visa' });
+    expect(screen.getByLabelText('Leave out debts below (% a year)')).toHaveValue('5');
+    expect(screen.queryByRole('region', { name: 'Mortgage' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Payment 1 amount')).toHaveValue('500');
+    await waitFor(() =>
+      expect(second.requests.filter((r) => r.path === '/api/v1/debts/plan').at(-1)?.body).toMatchObject({
+        min_rate: '5',
+        lump_sums: [{ date: '2099-06-01', amount: 50000 }],
+      }),
+    );
+
+    await user.clear(screen.getByLabelText('Leave out debts below (% a year)'));
+    await user.type(screen.getByLabelText('Leave out debts below (% a year)'), 'abc');
+    expect(screen.getByRole('region', { name: 'Mortgage' })).toBeInTheDocument();
   });
 });
 

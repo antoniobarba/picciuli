@@ -65,7 +65,6 @@ __all__ = [
     "LumpSum",
     "NetWorth",
     "Occurrence",
-    "PayoffStrategy",
     "Period",
     "PeriodChange",
     "PeriodChangeKind",
@@ -284,21 +283,12 @@ class DebtLinkKind(str, enum.Enum):
     managed by the card's [`DebtTerms`][picciuli.model.DebtTerms]."""
 
 
-class PayoffStrategy(str, enum.Enum):
-    """Which debt a [`DebtPlan`][picciuli.model.DebtPlan] pays off first."""
-
-    SNOWBALL = "snowball"
-    """Smallest balance first: quick wins that keep you motivated."""
-    AVALANCHE = "avalanche"
-    """Highest interest rate first: the least interest overall."""
-
-
 class Rollover(str, enum.Enum):
     """What happens to the payment of a debt once it is paid off."""
 
     FULL = "full"
     """It goes to the next debt: the total monthly payment stays the same
-    (classic snowball or avalanche). Fastest and cheapest, but the monthly
+    (the classic avalanche). Fastest and cheapest, but the monthly
     outlay never drops until every debt is paid."""
     NONE = "none"
     """It is freed up: the total monthly payment drops as debts close. More
@@ -1446,7 +1436,7 @@ class DebtPayoff:
 
     Attributes:
         account_id: The liability account.
-        order: 1-based position in the payoff order of the strategy.
+        order: 1-based position in the payoff order.
         balance: Amount owed at the start of the plan.
         payoff: First day of the month the debt is paid off, or `None` if it
             is not paid off within the horizon of the plan.
@@ -1486,16 +1476,16 @@ class PlanMonth:
 
 @dataclass(frozen=True, slots=True)
 class DebtPlan:
-    """A month-by-month simulation of paying off every debt.
+    """A month-by-month simulation of paying off the debts.
 
     Every month each debt accrues interest and gets its minimum payment; the
     rest of the monthly budget (the minimum payments of the first month plus
-    the extra payment, and the lump sums of the month) goes to the debts in
-    the order of the strategy. See [`Rollover`][picciuli.model.Rollover] for
-    what happens to the payment of a debt once it is paid off.
+    the extra payment, and the lump sums of the month) goes to the debt with
+    the highest interest rate first (the avalanche method, which costs the
+    least interest). See [`Rollover`][picciuli.model.Rollover] for what
+    happens to the payment of a debt once it is paid off.
 
     Attributes:
-        strategy: Which debt is paid off first.
         rollover: What happens to the payment of a paid-off debt.
         rollover_percent: With `Rollover.PARTIAL`, the percentage of it that
             goes to the next debt; `None` otherwise.
@@ -1509,9 +1499,10 @@ class DebtPlan:
         total_interest: Interest accrued over the plan.
         total_paid: Total paid over the plan, fixed charges included.
         total_charges: Fixed charges of loans paid over the plan.
+        min_rate: Debts with a lower annual interest rate (percent) are left
+            out of the plan; `None` when every debt is in it.
     """
 
-    strategy: PayoffStrategy
     rollover: Rollover
     rollover_percent: Decimal | None
     extra: int
@@ -1522,6 +1513,7 @@ class DebtPlan:
     total_interest: int
     total_paid: int
     total_charges: int = 0
+    min_rate: Decimal | None = None
 
 
 @dataclass(frozen=True, slots=True)

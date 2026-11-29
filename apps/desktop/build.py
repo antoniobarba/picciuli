@@ -23,6 +23,11 @@ WEB_APP = HERE.parent / "web"
 PACKAGE = HERE / "src" / "picciuli_desktop"
 BUILT_WEB = PACKAGE / "web"
 
+UNUSED_MODULES = ["numpy", "PIL", "uvloop", "tkinter"]
+if sys.platform == "linux":
+    # The window uses Qt there (`pywebview[qt]`): leave out the GTK bindings.
+    UNUSED_MODULES.append("gi")
+
 
 def main() -> None:
     """Build the web app, then freeze the desktop app with PyInstaller."""
@@ -64,6 +69,9 @@ def main() -> None:
         # uvicorn loads its protocol implementations by name.
         "--collect-submodules",
         "uvicorn",
+        # Optional imports of the dependencies, unused by the app (the server
+        # runs on the asyncio loop).
+        *(f"--exclude-module={name}" for name in UNUSED_MODULES),
         # The packages read their version from their metadata.
         "--copy-metadata",
         "picciuli",

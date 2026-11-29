@@ -1,19 +1,34 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { useAccounts, useDebtPlans, useDebts, useMoney, useOccurrences, useSchedules } from '../api/queries';
+import { useAccounts, useDebtPlan, useDebts, useMoney, useOccurrences, useSchedules } from '../api/queries';
 import type { Account, DebtPlan, DebtPlanIn, DebtStatus, Rollover } from '../api/types';
 import { useEditors } from '../app/editors';
+import { useOptionalAuth } from '../auth/AuthProvider';
 import { DateField } from '../components/DateField';
 import { AmountField } from '../components/forms';
 import { Amount, Empty, Loading, PageHeader, ProgressBar } from '../components/ui';
 import { AccountForm } from '../forms/AccountForm';
 import { LoanPaymentForm } from '../forms/DebtForms';
 import { addDays, shortDate, todayDay, type Day } from '../lib/dates';
-import { durationLabel, isCard, isLoan, payoffLabel, ROLLOVER_CHOICES } from '../lib/debts';
+import {
+  belowRate,
+  byPayoffOrder,
+  durationLabel,
+  isCard,
+  isLoan,
+  lumpsToStore,
+  MAX_LUMP_SUMS,
+  parseMinRate,
+  payoffLabel,
+  restoreLumps,
+  ROLLOVER_CHOICES,
+  type LumpDraft,
+} from '../lib/debts';
 import { ACCOUNT_TYPE_LABELS, byId } from '../lib/format';
 import { InputError, parseDate, positiveAmount } from '../lib/forms';
 import type { MoneyFormat } from '../lib/money';
 import { useHotkeys } from '../lib/useHotkeys';
+import { useStoredState } from '../lib/useStoredState';
 
 /** Days ahead in which proposed card charges and payments are shown. */
 const CARD_DAYS = 45;
@@ -21,11 +36,6 @@ const CARD_DAYS = 45;
 const DEBOUNCE_MS = 300;
 
 type Dialog = { kind: 'terms'; account: Account } | { kind: 'payment'; account: Account | null } | null;
-
-interface LumpDraft {
-  date: string;
-  amount: string;
-}
 
 function useDebounced<T>(value: T, delay: number): T {
   const [debounced, setDebounced] = useState(value);
@@ -49,12 +59,34 @@ function lumpSums(drafts: readonly LumpDraft[], money: MoneyFormat, today: Day):
   return result;
 }
 
+/** Where the planner choices of `owner` are remembered on this device. */
+function storageKey(name: string, owner: string): string {
+  return `picciuli-debts-${name}:${owner}`;
+}
+
+function restoreText(stored: unknown): string {
+  return typeof stored === 'string' ? stored : '';
+}
+
 export function Debts() {
   const money = useMoney();
   const today = todayDay();
   const debts = useDebts(today);
   const [dialog, setDialog] = useState<Dialog>(null);
-  const list = debts.data ?? [];
+  const owner = useOptionalAuth()?.user?.profile.sub ?? 'local';
+  const [minRateText, setMinRateText] = useStoredState(storageKey('min-rate', owner), restoreText);
+  const list = useMemo(() => [...(debts.data ?? [])].sort(byPayoffOrder), [debts.data]);
+
+  let minRate: string | null = null;
+  let minRateError: string | null = null;
+  try {
+    minRate = parseMinRate(minRateText);
+  } catch (error) {
+    if (!(error instanceof InputError)) throw error;
+    minRateError = error.message;
+  }
+  const shown = list.filter((debt) => !belowRate(debt, minRate));
+  const hidden = list.filter((debt) => belowRate(debt, minRate));
 
   useHotkeys({ p: () => setDialog({ kind: 'payment', account: null }) });
 
@@ -80,23 +112,83 @@ export function Debts() {
         </Empty>
       ) : (
         <>
-          <div className="debt-grid">
-            {list.map((debt) => (
-              <DebtCard
-                key={debt.account.id}
-                debt={debt}
-                money={money}
-                today={today}
-                onEdit={() => setDialog({ kind: 'terms', account: debt.account })}
-                onPay={() => setDialog({ kind: 'payment', account: debt.account })}
-              />
-            ))}
-          </div>
-          <Planner debts={list} money={money} today={today} />
+          <section className="card debt-overview" aria-label="Debts overview">
+            <DebtTotals debts={shown} money={money} />
+            <div className="debt-filter">
+              <label className="inline-field">
+                Leave out debts below
+                <input
+                  className="amount-input"
+                  inputMode="decimal"
+                  placeholder="0"
+                  value={minRateText}
+                  onChange={(e) => setMinRateText(e.target.value)}
+                  aria-label="Leave out debts below (% a year)"
+                  aria-invalid={minRateError !== null}
+                />
+                % a year
+              </label>
+              {minRateError ? (
+                <span className="small negative">{minRateError}</span>
+              ) : hidden.length ? (
+                <span className="small muted">
+                  {hidden.length} left out of the list and the plan:{' '}
+                  {hidden.map((debt) => `${debt.account.name} (${debt.account.debt_terms?.annual_rate}%)`).join(', ')}
+                </span>
+              ) : (
+                <span className="small muted">Cheap debts, such as a mortgage, can be left out of the plan.</span>
+              )}
+            </div>
+          </section>
+          {shown.length ? (
+            <div className="debt-grid">
+              {shown.map((debt) => (
+                <DebtCard
+                  key={debt.account.id}
+                  debt={debt}
+                  money={money}
+                  today={today}
+                  onEdit={() => setDialog({ kind: 'terms', account: debt.account })}
+                  onPay={() => setDialog({ kind: 'payment', account: debt.account })}
+                />
+              ))}
+            </div>
+          ) : (
+            <Empty>Every debt has an interest rate below {minRate}% a year.</Empty>
+          )}
+          <Planner debts={shown} minRate={minRate} owner={owner} money={money} today={today} />
         </>
       )}
       {dialog?.kind === 'terms' ? <AccountForm account={dialog.account} onClose={() => setDialog(null)} /> : null}
       {dialog?.kind === 'payment' ? <LoanPaymentForm loan={dialog.account} onClose={() => setDialog(null)} /> : null}
+    </div>
+  );
+}
+
+/** What the debts add up to, at their minimum payments. */
+function DebtTotals({ debts, money }: { debts: readonly DebtStatus[]; money: MoneyFormat }) {
+  const owing = debts.filter((debt) => debt.owed > 0);
+  const owed = owing.reduce((sum, debt) => sum + debt.owed, 0);
+  const minimums = owing.reduce((sum, debt) => sum + (debt.minimum_payment ?? 0), 0);
+  const interest = owing.reduce((sum, debt) => sum + (debt.interest_to_payoff ?? 0), 0);
+  const never = owing.filter((debt) => debt.payoff === null).length;
+  return (
+    <div className="totals debt-totals">
+      <span>
+        {debts.length} debt{debts.length === 1 ? '' : 's'}, owing <Amount value={-owed} money={money} bold />
+      </span>
+      <span>
+        Minimum payments <strong>{money.amount(minimums)}</strong> a month
+      </span>
+      <span title="At the minimum payments, with interest">
+        Interest until paid off <strong>{money.amount(interest)}</strong>
+        {never ? (
+          <small className="negative">
+            {' '}
+            + {never} never paid off at the minimum
+          </small>
+        ) : null}
+      </span>
     </div>
   );
 }
@@ -218,12 +310,28 @@ function DebtCard({
   );
 }
 
-function Planner({ debts, money, today }: { debts: readonly DebtStatus[]; money: MoneyFormat; today: Day }) {
+function Planner({
+  debts,
+  minRate,
+  owner,
+  money,
+  today,
+}: {
+  debts: readonly DebtStatus[];
+  minRate: string | null;
+  owner: string;
+  money: MoneyFormat;
+  today: Day;
+}) {
   const accounts = byId(useAccounts(true).data);
   const [extraText, setExtraText] = useState('');
   const [rollover, setRollover] = useState<Rollover>('full');
   const [percentText, setPercentText] = useState('50');
-  const [lumps, setLumps] = useState<LumpDraft[]>([]);
+  const [lumps, setLumps] = useStoredState(
+    storageKey('lump-sums', owner),
+    (stored) => restoreLumps(stored, today),
+    (drafts) => lumpsToStore(drafts, today),
+  );
   const budget = debts.reduce((sum, d) => sum + (d.owed ? (d.minimum_payment ?? 0) : 0), 0);
   const step = 10 ** money.digits;
   const sliderMax = Math.max(budget * 2, 500 * step);
@@ -243,18 +351,24 @@ function Planner({ debts, money, today }: { debts: readonly DebtStatus[]; money:
     rollover,
     rollover_percent: rollover === 'partial' && percent >= 0 && percent <= 100 ? String(percent) : null,
     lump_sums: lumpSums(lumps, money, today),
+    min_rate: minRate,
     today,
   } satisfies DebtPlanIn);
   const settled = useDebounced(latest, DEBOUNCE_MS);
   const body = useMemo(() => JSON.parse(settled) as DebtPlanIn, [settled]);
-  const plans = useDebtPlans(body, debts.some((d) => d.owed > 0)).data;
+  const owing = debts.some((d) => d.owed > 0);
+  const plan = useDebtPlan(body, owing).data;
 
   return (
     <section className="card planner" aria-label="Payoff planner">
       <div className="card-header">
         <h2>
-          Payoff plan <small>snowball or avalanche</small>
+          Payoff plan <small>highest interest first</small>
         </h2>
+        <span className="muted small">
+          Each month every debt gets its minimum payment and the rest goes to the debt with the highest rate: the
+          least interest overall.
+        </span>
       </div>
       <div className="planner-controls">
         <div className="field">
@@ -325,6 +439,7 @@ function Planner({ debts, money, today }: { debts: readonly DebtStatus[]; money:
             <button
               type="button"
               className="button small"
+              disabled={lumps.length >= MAX_LUMP_SUMS}
               onClick={() => setLumps([...lumps, { date: addDays(today, 30), amount: '' }])}
             >
               + Add
@@ -356,77 +471,74 @@ function Planner({ debts, money, today }: { debts: readonly DebtStatus[]; money:
           {!lumps.length ? <p className="muted small">A bonus, a tax refund… Add it to see what it changes.</p> : null}
         </div>
       </div>
-      {plans ? <PlanComparison snowball={plans.snowball} avalanche={plans.avalanche} money={money} accounts={accounts} /> : null}
+      {owing && plan ? <PlanResult plan={plan} money={money} accounts={accounts} /> : null}
     </section>
   );
 }
 
-const STRATEGY_TITLES = {
-  snowball: ['Snowball', 'Smallest debt first: quick wins keep you going.'],
-  avalanche: ['Avalanche', 'Highest interest first: the least interest overall.'],
-} as const;
-
-function PlanComparison({
-  snowball,
-  avalanche,
+function PlanResult({
+  plan,
   money,
   accounts,
 }: {
-  snowball: DebtPlan;
-  avalanche: DebtPlan;
+  plan: DebtPlan;
   money: MoneyFormat;
   accounts: ReadonlyMap<number, Account>;
 }) {
-  const saving = snowball.total_interest - avalanche.total_interest;
   return (
     <div className="plan-results">
-      <div className="plan-compare">
-        {[snowball, avalanche].map((plan) => {
-          const [title, subtitle] = STRATEGY_TITLES[plan.strategy];
-          return (
-            <section key={plan.strategy} className="plan" aria-label={title}>
-              <h3>{title}</h3>
-              <p className="muted small">{subtitle}</p>
-              <dl className="facts">
-                <dt>Debt-free</dt>
-                <dd className="strong">{plan.payoff ? payoffLabel(plan.payoff) : 'Not within 100 years'}</dd>
-                {plan.payoff ? (
-                  <>
-                    <dt>In</dt>
-                    <dd>{durationLabel(plan.months.length)}</dd>
-                  </>
-                ) : null}
-                <dt>Interest</dt>
-                <dd>{money.amount(plan.total_interest)}</dd>
-                {plan.total_charges ? (
-                  <>
-                    <dt>Fixed charges</dt>
-                    <dd>{money.amount(plan.total_charges)}</dd>
-                  </>
-                ) : null}
-                <dt>Total paid</dt>
-                <dd>{money.amount(plan.total_paid)}</dd>
-              </dl>
-              <ol className="payoff-order">
-                {plan.debts.map((debt) => (
-                  <li key={debt.account_id}>
-                    <span>{accounts.get(debt.account_id)?.name ?? `#${debt.account_id}`}</span>
-                    <span className="muted small">{payoffLabel(debt.payoff)}</span>
-                  </li>
-                ))}
-              </ol>
-            </section>
-          );
-        })}
+      <dl className="plan-stats">
+        <div>
+          <dt>Debt-free</dt>
+          <dd className="strong">{plan.payoff ? payoffLabel(plan.payoff) : 'Not within 100 years'}</dd>
+          {plan.payoff ? <dd className="muted small">in {durationLabel(plan.months.length)}</dd> : null}
+        </div>
+        <div>
+          <dt>Interest</dt>
+          <dd className="strong">{money.amount(plan.total_interest)}</dd>
+        </div>
+        {plan.total_charges ? (
+          <div>
+            <dt>Fixed charges</dt>
+            <dd className="strong">{money.amount(plan.total_charges)}</dd>
+          </div>
+        ) : null}
+        <div>
+          <dt>Total paid</dt>
+          <dd className="strong">{money.amount(plan.total_paid)}</dd>
+          <dd className="muted small">{money.amount(plan.monthly_budget)} a month</dd>
+        </div>
+      </dl>
+      <div className="table-scroll">
+        <table className="table compact payoff-table" aria-label="Payoff order">
+          <thead>
+            <tr>
+              <th className="num">#</th>
+              <th>Debt</th>
+              <th className="num">Rate</th>
+              <th className="num">Owed now</th>
+              <th className="num">Interest</th>
+              <th className="num">Paid off</th>
+            </tr>
+          </thead>
+          <tbody>
+            {plan.debts.map((debt) => {
+              const account = accounts.get(debt.account_id);
+              return (
+                <tr key={debt.account_id}>
+                  <td className="num muted">{debt.order}</td>
+                  <td>{account?.name ?? `#${debt.account_id}`}</td>
+                  <td className="num">{account?.debt_terms ? `${account.debt_terms.annual_rate}%` : '—'}</td>
+                  <td className="num">{money.amount(debt.balance)}</td>
+                  <td className="num">{money.amount(debt.interest)}</td>
+                  <td className="num">{payoffLabel(debt.payoff)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
-      <p className="plan-summary">
-        {saving > 0
-          ? `Avalanche saves ${money.amount(saving)} of interest.`
-          : saving < 0
-            ? `Snowball saves ${money.amount(-saving)} of interest.`
-            : 'Both strategies cost the same interest.'}
-      </p>
-      <BalanceChart plans={[avalanche, snowball]} />
+      <BalanceChart plan={plan} />
     </div>
   );
 }
@@ -434,20 +546,19 @@ function PlanComparison({
 const CHART_WIDTH = 600;
 const CHART_HEIGHT = 140;
 
-/** Total owed month by month, one line per strategy. */
-function BalanceChart({ plans }: { plans: readonly DebtPlan[] }) {
-  const lines = useMemo(() => {
-    const longest = Math.max(1, ...plans.map((p) => p.months.length));
-    const start = Math.max(1, ...plans.map((p) => p.debts.reduce((sum, d) => sum + d.balance, 0)));
-    return plans.map((plan) => {
-      const points = [start, ...plan.months.map((m) => m.balance)].map((balance, index) => {
+/** Total owed month by month. */
+function BalanceChart({ plan }: { plan: DebtPlan }) {
+  const points = useMemo(() => {
+    const longest = Math.max(1, plan.months.length);
+    const start = Math.max(1, plan.debts.reduce((sum, d) => sum + d.balance, 0));
+    return [start, ...plan.months.map((m) => m.balance)]
+      .map((balance, index) => {
         const x = (index / longest) * CHART_WIDTH;
         const y = CHART_HEIGHT - (Math.min(balance, start) / start) * CHART_HEIGHT;
         return `${x.toFixed(1)},${y.toFixed(1)}`;
-      });
-      return { strategy: plan.strategy, points: points.join(' ') };
-    });
-  }, [plans]);
+      })
+      .join(' ');
+  }, [plan]);
   return (
     <figure className="debt-chart">
       <svg
@@ -456,14 +567,9 @@ function BalanceChart({ plans }: { plans: readonly DebtPlan[] }) {
         role="img"
         aria-label="Total owed over time"
       >
-        {lines.map((line) => (
-          <polyline key={line.strategy} className={`chart-line ${line.strategy}`} points={line.points} />
-        ))}
+        <polyline className="chart-line" points={points} />
       </svg>
-      <figcaption className="muted small">
-        <span className="legend snowball">Snowball</span> <span className="legend avalanche">Avalanche</span> · total
-        owed over time
-      </figcaption>
+      <figcaption className="muted small">Total owed over time</figcaption>
     </figure>
   );
 }

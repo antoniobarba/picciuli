@@ -7,7 +7,7 @@ from typing import Literal
 
 from pydantic import Field
 
-from picciuli import DebtLinkKind, PayoffStrategy, Rollover
+from picciuli import DebtLinkKind, Rollover
 
 from .accounts import AccountOut, DebtChargeOut
 from .base import (
@@ -26,7 +26,6 @@ __all__ = [
     "DebtPayoffOut",
     "DebtPlanIn",
     "DebtPlanOut",
-    "DebtPlansOut",
     "DebtStatusOut",
     "LoanPaymentIn",
     "LoanPaymentSplitOut",
@@ -102,6 +101,11 @@ class DebtPlanIn(InputModel):
         description="With a partial rollover, the percentage of a paid-off "
         "debt's payment that goes to the next one (default 50).",
     )
+    min_rate: Percent | None = Field(
+        default=None,
+        description="Leave out the debts with a lower annual interest rate "
+        "(percent), with their minimum payments; `null` keeps every debt.",
+    )
     today: Date | None = Field(
         default=None, description="The plan starts the month after this day."
     )
@@ -130,11 +134,13 @@ class PlanMonthOut(OutputModel):
 
 
 class DebtPlanOut(OutputModel):
-    """A month-by-month payoff simulation."""
+    """A month-by-month payoff simulation, highest interest rate first."""
 
-    strategy: PayoffStrategy
     rollover: Rollover
     rollover_percent: DecimalStr | None
+    min_rate: DecimalStr | None = Field(
+        description="Debts with a lower annual rate are left out; `null` if none."
+    )
     extra: int
     monthly_budget: int
     debts: list[DebtPayoffOut]
@@ -145,13 +151,6 @@ class DebtPlanOut(OutputModel):
     total_interest: int
     total_paid: int
     total_charges: int
-
-
-class DebtPlansOut(OutputModel):
-    """The snowball and avalanche strategies, side by side."""
-
-    snowball: DebtPlanOut
-    avalanche: DebtPlanOut
 
 
 class LoanPaymentSplitOut(OutputModel):

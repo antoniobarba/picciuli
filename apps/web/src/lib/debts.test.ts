@@ -3,10 +3,13 @@ import {
   balanceFromOwed,
   durationLabel,
   emptyTermsDraft,
+  lumpsToStore,
   NEW_CATEGORY,
   owedText,
+  parseMinRate,
   parsePercent,
   payoffLabel,
+  restoreLumps,
   termsBody,
 } from './debts';
 import { NONE_ID } from './forms';
@@ -90,6 +93,46 @@ describe('termsBody', () => {
     expect(() => termsBody({ ...card, interestCategoryId: NEW_CATEGORY, newCategory: ' ' }, 'loan', money)).toThrow(
       /name the new interest category/,
     );
+  });
+});
+
+describe('planner choices', () => {
+  it('reads the minimum rate', () => {
+    expect(parseMinRate(' ')).toBeNull();
+    expect(parseMinRate('4,5')).toBe('4.5');
+    expect(() => parseMinRate('-1')).toThrow(/minimum rate/);
+  });
+
+  it('remembers one-off payments on fixed days and forgets past or malformed ones', () => {
+    const today = '2026-11-29';
+    expect(
+      lumpsToStore(
+        [
+          { date: '+3', amount: '10' },
+          { date: 'soon', amount: '' },
+        ],
+        today,
+      ),
+    ).toEqual([
+      { date: '2026-12-02', amount: '10' },
+      { date: 'soon', amount: '' },
+    ]);
+    expect(
+      restoreLumps(
+        [
+          { date: '2026-12-02', amount: '10', extra: true },
+          { date: '2026-11-28', amount: '20' },
+          { date: 'soon', amount: '' },
+          { date: 5, amount: '1' },
+          null,
+        ],
+        today,
+      ),
+    ).toEqual([
+      { date: '2026-12-02', amount: '10' },
+      { date: 'soon', amount: '' },
+    ]);
+    expect(restoreLumps(undefined, today)).toEqual([]);
   });
 });
 

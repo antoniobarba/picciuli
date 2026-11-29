@@ -50,7 +50,6 @@ export type DebtCharge = S['DebtChargeOut'];
 export type DebtChargeIn = S['DebtChargeIn'];
 export type DebtStatus = S['DebtStatusOut'];
 export type DebtPlan = S['DebtPlanOut'];
-export type DebtPlans = S['DebtPlansOut'];
 export type DebtPlanIn = S['DebtPlanIn'];
 export type Rollover = S['Rollover'];
 export type ScheduleDebt = S['ScheduleDebtOut'];

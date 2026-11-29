@@ -718,7 +718,7 @@ export interface paths {
         put?: never;
         /**
          * Plan Payoff
-         * @description Simulate paying off every debt with the snowball and avalanche strategies.
+         * @description Simulate paying off the debts, highest interest rate first (avalanche).
          */
         post: operations["plan_payoff_api_v1_debts_plan_post"];
         delete?: never;
@@ -2060,6 +2060,11 @@ export interface components {
              */
             rollover_percent?: string | number | null;
             /**
+             * Min Rate
+             * @description Leave out the debts with a lower annual interest rate (percent), with their minimum payments; `null` keeps every debt.
+             */
+            min_rate?: string | number | null;
+            /**
              * Today
              * @description The plan starts the month after this day.
              */
@@ -2067,13 +2072,17 @@ export interface components {
         };
         /**
          * DebtPlanOut
-         * @description A month-by-month payoff simulation.
+         * @description A month-by-month payoff simulation, highest interest rate first.
          */
         DebtPlanOut: {
-            strategy: components["schemas"]["PayoffStrategy"];
             rollover: components["schemas"]["Rollover"];
             /** Rollover Percent */
             rollover_percent: string | null;
+            /**
+             * Min Rate
+             * @description Debts with a lower annual rate are left out; `null` if none.
+             */
+            min_rate: string | null;
             /** Extra */
             extra: number;
             /** Monthly Budget */
@@ -2093,14 +2102,6 @@ export interface components {
             total_paid: number;
             /** Total Charges */
             total_charges: number;
-        };
-        /**
-         * DebtPlansOut
-         * @description The snowball and avalanche strategies, side by side.
-         */
-        DebtPlansOut: {
-            snowball: components["schemas"]["DebtPlanOut"];
-            avalanche: components["schemas"]["DebtPlanOut"];
         };
         /**
          * DebtStatusOut
@@ -2722,12 +2723,6 @@ export interface components {
              */
             splits?: (components["schemas"]["AccountSplitOut"] | components["schemas"]["ExternalSplitOut"])[] | null;
         };
-        /**
-         * PayoffStrategy
-         * @description Which debt a [`DebtPlan`][picciuli.model.DebtPlan] pays off first.
-         * @enum {string}
-         */
-        PayoffStrategy: "snowball" | "avalanche";
         /**
          * PeriodChangeKind
          * @description What [`PeriodService.regenerate`][picciuli.services.PeriodService] does.
@@ -6839,7 +6834,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DebtPlansOut"];
+                    "application/json": components["schemas"]["DebtPlanOut"];
                 };
             };
             /** @description The body is not valid JSON */

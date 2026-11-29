@@ -20,7 +20,10 @@ dependencies = [
     "picciuli==2.0.0.dev0",
     "picciuli-api==2.0.0.dev0",
     "uvicorn>=0.30,<1",
-    "pywebview>=6,<7",
+    "pywebview>=6,<7; sys_platform != 'linux'",
+    # Linux has no built-in web view for Python: Qt WebEngine comes as wheels,
+    # while GTK bindings (PyGObject) need system libraries and a compiler.
+    "pywebview[qt]>=6,<7; sys_platform == 'linux'",
 ]
 
 [project.optional-dependencies]

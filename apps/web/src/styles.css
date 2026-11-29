@@ -2003,6 +2003,24 @@ input[type='range'] {
   color: var(--text);
 }
 
+.debt-overview {
+  margin-bottom: 1rem;
+}
+
+.debt-totals {
+  justify-content: flex-start;
+  border-top: none;
+  border-bottom: 1px solid var(--border);
+}
+
+.debt-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.6rem 1rem;
+}
+
 .debt-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
@@ -2206,42 +2224,36 @@ input[type='range'] {
   padding: 0 1rem 1rem;
 }
 
-.plan-compare {
+.plan-stats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
-  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.75rem;
+  margin: 0 0 0.75rem;
 }
 
-.plan {
-  padding: 0.75rem;
+.plan-stats > div {
+  padding: 0.6rem 0.75rem;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
 }
 
-.plan h3 {
+.plan-stats dt {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.plan-stats dd {
   margin: 0;
 }
 
-.plan p {
-  margin: 0.2rem 0 0;
+.plan-stats dd.strong {
+  font-size: 1.1rem;
 }
 
-.plan .facts {
-  padding: 0.75rem 0;
-}
-
-.payoff-order {
-  margin: 0;
-  padding-left: 1.25rem;
-}
-
-.payoff-order li > span + span::before {
-  content: ' · ';
-}
-
-.plan-summary {
-  margin: 0.75rem 0 0;
-  font-weight: 600;
+.table-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
 }
 
 .debt-chart {
@@ -2256,30 +2268,9 @@ input[type='range'] {
 
 .chart-line {
   fill: none;
+  stroke: var(--accent);
   stroke-width: 2;
   vector-effect: non-scaling-stroke;
-}
-
-.chart-line.snowball,
-.legend.snowball::before {
-  stroke: var(--warning);
-  stroke-dasharray: 6 4;
-  background: var(--warning);
-}
-
-.chart-line.avalanche,
-.legend.avalanche::before {
-  stroke: var(--accent);
-  background: var(--accent);
-}
-
-.legend::before {
-  content: '';
-  display: inline-block;
-  width: 0.7rem;
-  height: 0.2rem;
-  margin-right: 0.3rem;
-  vertical-align: middle;
 }
 
 .recurring-list {

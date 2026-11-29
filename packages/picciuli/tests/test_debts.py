@@ -20,7 +20,6 @@ from picciuli import (
     ExternalSplit,
     LumpSum,
     NotFoundError,
-    PayoffStrategy,
     Rollover,
     ScheduleDebt,
     ScheduleMode,
@@ -555,7 +554,7 @@ def test_forecasts_pay_fixed_charges_without_reducing_the_debt(
     assert without.payoff < plan.payoff
 
 
-def test_plans_compare_strategies(book: Book, checking: Account) -> None:
+def test_plans_pay_the_highest_rate_first(book: Book, checking: Account) -> None:
     card = book.accounts.create(
         "Card", AccountType.CREDIT_CARD, opening_balance=-300000
     )
@@ -563,15 +562,9 @@ def test_plans_compare_strategies(book: Book, checking: Account) -> None:
     book.debts.set_terms(card.id, DebtTerms(Decimal(25), payment=10000))
     book.debts.set_terms(loan.id, DebtTerms(Decimal(5), payment=10000))
 
-    snowball = book.debts.plan(
-        strategy=PayoffStrategy.SNOWBALL, extra=5000, today=d(16, 11)
-    )
-    avalanche = book.debts.plan(
-        strategy=PayoffStrategy.AVALANCHE, extra=5000, today=d(16, 11)
-    )
-    assert [p.account_id for p in snowball.debts] == [loan.id, card.id]
+    avalanche = book.debts.plan(extra=5000, today=d(16, 11))
     assert [p.account_id for p in avalanche.debts] == [card.id, loan.id]
-    assert avalanche.total_interest < snowball.total_interest
+    assert avalanche.min_rate is None
     assert avalanche.months[0].month == d(1, 12)
     assert avalanche.monthly_budget == 25000
     assert avalanche.payoff is not None
@@ -589,6 +582,19 @@ def test_plans_compare_strategies(book: Book, checking: Account) -> None:
     assert partial.rollover_percent == Decimal(50)
     with pytest.raises(ValidationError, match="partial"):
         book.debts.plan(rollover_percent=Decimal(10))
+
+    cheap_left_out = book.debts.plan(
+        min_rate=Decimal("5.01"), extra=5000, today=d(16, 11)
+    )
+    assert cheap_left_out.min_rate == Decimal("5.01")
+    assert [p.account_id for p in cheap_left_out.debts] == [card.id]
+    assert cheap_left_out.monthly_budget == 15000
+    at_threshold = book.debts.plan(min_rate=Decimal(5), today=d(16, 11))
+    assert len(at_threshold.debts) == 2
+    nothing = book.debts.plan(min_rate=Decimal(30), today=d(16, 11))
+    assert (nothing.debts, nothing.months, nothing.total_interest) == ((), (), 0)
+    with pytest.raises(ValidationError, match="minimum rate"):
+        book.debts.plan(min_rate=Decimal(-1))
 
 
 # --- Import ------------------------------------------------------------------------
