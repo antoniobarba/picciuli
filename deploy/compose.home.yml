@@ -1,0 +1,46 @@
+services:
+  caddy:
+    ports: !reset []
+    volumes:
+      - ./Caddyfile.home:/etc/caddy/Caddyfile:ro
+
+  api:
+    image: picciuli-api:home
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+
+  web:
+    image: picciuli-web:home
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+
+  postgres:
+    volumes:
+      - postgres-data-home:/var/lib/postgresql/data
+
+  cloudflared:
+    image: cloudflare/cloudflared:2025.11.1
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 64
+    profiles: [tunnel]
+    command:
+      - tunnel
+      - --no-autoupdate
+      - run
+      - --token
+      - ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    networks:
+      web:
+        ipv4_address: 172.30.0.11
+    depends_on:
+      caddy:
+        condition: service_started
+
+volumes:
+  postgres-data-home:

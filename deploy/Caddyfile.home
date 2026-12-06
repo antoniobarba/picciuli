@@ -1,0 +1,64 @@
+{
+	servers {
+		trusted_proxies static 172.30.0.11/32
+		client_ip_headers CF-Connecting-IP
+	}
+}
+
+(common) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+}
+
+http://{$API_DOMAIN} {
+	import common
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+	}
+	header /api/* Cache-Control no-store
+	@importBody path /api/v1/me/import /api/v1/me/import/
+	request_body @importBody {
+		max_size 50MB
+	}
+	@otherBody not path /api/v1/me/import /api/v1/me/import/
+	request_body @otherBody {
+		max_size 1MB
+	}
+	encode zstd gzip
+	reverse_proxy api:8000 {
+		header_up X-Forwarded-For {client_ip}
+	}
+}
+
+http://{$APP_DOMAIN} {
+	import common
+	@identity path /api/auth/*
+	handle @identity {
+		header Cache-Control no-store
+		header Referrer-Policy no-referrer
+		request_body {
+			max_size 16KB
+		}
+		reverse_proxy api:8000 {
+			header_up X-Forwarded-For {client_ip}
+		}
+	}
+	@loginPages path /login /verify-email /reset-password /callback
+	header @loginPages Referrer-Policy no-referrer
+	reverse_proxy web:8080
+}
+
+http://{$AUTH_DOMAIN} {
+	import common
+	@root path /
+	rewrite @root /ui/v2/login/
+	handle /ui/v2/login* {
+		reverse_proxy zitadel-login:3000
+	}
+	handle {
+		reverse_proxy h2c://zitadel-api:8080
+	}
+}

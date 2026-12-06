@@ -114,7 +114,13 @@ class TokenVerifier:
         max_lifetime: float = 24 * 60 * 60,
     ) -> TokenVerifier:
         """Build a verifier downloading the keys from a JWKS URL (cached 1 hour)."""
-        client = jwt.PyJWKClient(url, cache_keys=True, lifespan=3600, timeout=10)
+        client = jwt.PyJWKClient(
+            url,
+            headers={"User-Agent": "Picciuli-API"},
+            cache_keys=True,
+            lifespan=3600,
+            timeout=10,
+        )
         return cls(
             issuer=issuer, audience=audience, keys=client, max_lifetime=max_lifetime
         )

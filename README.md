@@ -65,8 +65,8 @@ picciuli-api                     # Swagger UI at http://127.0.0.1:8000/docs
 
 A multi-user REST API (FastAPI) for web and mobile front-ends: every user gets
 a private book, and logins are handled by an OpenID Connect provider (Zitadel).
-See [docs/api-server.md](docs/api-server.md) and, to put it online with
-automatic deployments, [docs/deployment.md](docs/deployment.md).
+See [docs/api-server.md](docs/api-server.md) and
+[docs/deployment.md](docs/deployment.md) to self-host it.
 
 ## Web and mobile app
 

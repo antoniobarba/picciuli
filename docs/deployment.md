@@ -1,24 +1,122 @@
 # Deployment
 
-The production stack runs on one Linux server with Docker Compose:
+The stack runs on one Linux server with Docker Compose:
 
 | Service         | Role                                                         |
 |-----------------|--------------------------------------------------------------|
-| `caddy`         | HTTPS reverse proxy; gets Let's Encrypt certificates itself  |
-| `api`           | the Picciuli API (image built by GitHub Actions)             |
-| `web`           | the web front-end: static files (image built by GitHub Actions) |
+| `caddy`         | Reverse proxy for the API, web front-end and Zitadel         |
+| `api`           | the Picciuli API                                              |
+| `web`           | the web front-end: static files                               |
 | `zitadel-api`   | identity provider: users, registration, login, MFA          |
 | `zitadel-login` | Zitadel's login pages                                        |
 | `postgres`      | Zitadel's database (not reachable from outside)              |
 
-The automatic deployment was removed: CI no longer builds, pushes or deploys
-the API and web images, and the hosted web server is no longer available. Use
-the [desktop app](desktop.md) instead. This page is kept as a reference for
-self-hosting: build and push the images yourself (`apps/api/Dockerfile` and
-`apps/web/Dockerfile`), then deploy them on the server with `deploy.sh`. The
-steps below that mention the **Deploy** workflow and its GitHub settings no
-longer apply. The user databases live in `/opt/picciuli/data/picciuli/users`
-and are backed up every night.
+For a home server, use the [Cloudflare Tunnel setup](#home-server-with-cloudflare-tunnel)
+below. HTTPS terminates at Cloudflare; the tunnel connects to Caddy over the
+private Docker network, and no origin ports are published. To run on a
+different internet-facing server, build and push the images yourself
+(`apps/api/Dockerfile` and `apps/web/Dockerfile`), then deploy them with
+`deploy.sh`. The automatic deployment workflow is no longer active.
+
+## Home server with Cloudflare Tunnel
+
+This setup builds the API and web images on the host and runs the existing
+Zitadel and Postgres services in Docker Compose. Cloudflare terminates public
+HTTPS and sends traffic through an outbound tunnel to Caddy on the private
+Docker network. Nothing listens on the host's public HTTP/HTTPS ports, and no
+router port forwarding is required. Docker must be installed and running.
+
+The examples below use `app.picciuli.party`, `api.picciuli.party` and
+`auth.picciuli.party`. Replace them if you choose different hostnames.
+
+1. **Prepare the configuration.** From the repository root, copy
+   `deploy/.env.example` to `deploy/.env`, set the three hostnames above, and
+   fill in the secrets as described in the template. Use unique, generated
+   secrets and save the Zitadel master key in a password manager. Set
+   `CORS_ORIGINS=https://app.picciuli.party`. Keep `deploy/.env` private:
+
+   ```bash
+   cp deploy/.env.example deploy/.env
+   chmod 600 deploy/.env
+   ```
+
+2. **Start the app privately.** Build and start the application and identity
+   services without activating the tunnel:
+
+   ```bash
+   docker compose -f deploy/compose.yml -f deploy/compose.home.yml \
+     --env-file deploy/.env up --detach --build --wait --wait-timeout 300
+   ```
+
+   No public hostname is routed yet. Check startup with
+   `docker compose -f deploy/compose.yml -f deploy/compose.home.yml
+   --env-file deploy/.env ps`.
+
+3. **Create the Cloudflare Tunnel.** In the Cloudflare Zero Trust dashboard,
+   create a remotely-managed tunnel, choose Docker as the connector, and copy
+   the full connector token (not its tunnel ID) into
+   `CLOUDFLARE_TUNNEL_TOKEN` in `deploy/.env`. Do not paste the token into chat
+   or commit it. Remove any existing DNS-only A/AAAA records for `auth`, then
+   add only the `auth.picciuli.party` public hostname under the tunnel's
+   **Public Hostnames**, with service `http://caddy:80`. Confirm DNS resolves
+   through Cloudflare to the tunnel (a proxied CNAME to
+   `<tunnel-id>.cfargotunnel.com`), not directly to the server's IP. Start the
+   connector:
+
+   ```bash
+   docker compose -f deploy/compose.yml -f deploy/compose.home.yml \
+     --env-file deploy/.env --profile tunnel up --detach
+   ```
+
+   Open `https://auth.picciuli.party/ui/console` and complete the Zitadel
+   setup in [Set up Zitadel](#5-set-up-zitadel-once), including changing the
+   initial admin password, enabling MFA for the administrator, creating the
+   project and web application, and configuring email and lockout. Until
+   setup is complete, do not add public routes for the app or API.
+
+4. **Enable the app hostnames.** Once Zitadel is configured and the web
+   application has the correct `https://app.picciuli.party/callback` redirect
+   URI, add these public hostnames in the tunnel dashboard, each with service
+   `http://caddy:80`:
+
+   - `app.picciuli.party`
+   - `api.picciuli.party`
+
+   Remove any existing DNS-only A/AAAA records for `app` and `api` before
+   adding these **Public Hostname** routes. Confirm each resolves through
+   Cloudflare to the tunnel. Set `WEB_CLIENT_ID`, `OIDC_AUDIENCE`, and
+   `CORS_ORIGINS` in `deploy/.env` to the values from Zitadel, then recreate
+   the app services so their environment and the web config are refreshed:
+
+   ```bash
+   docker compose -f deploy/compose.yml -f deploy/compose.home.yml \
+     --env-file deploy/.env up --detach --build --wait --wait-timeout 300
+   ```
+
+   The browser-facing app and API use the app's OIDC login. Cloudflare Tunnel
+   is transport, not an access-control layer; do not route the app or API
+   publicly until the app login and protections above are in place.
+
+5. **Keep it running and backed up.** Compose restarts containers after
+   reboots when Docker is enabled. Back up `deploy/data/picciuli` and the
+   Zitadel Postgres volume regularly, and keep an off-machine copy. To update,
+   pull the latest source and run the same `up --detach --build` command.
+   Inspect logs with:
+
+   ```bash
+   docker compose -f deploy/compose.yml -f deploy/compose.home.yml \
+     --env-file deploy/.env logs --follow
+   ```
+
+   To stop public access, stop the tunnel profile with
+   `docker compose -f deploy/compose.yml -f deploy/compose.home.yml
+   --env-file deploy/.env --profile tunnel stop cloudflared`.
+
+For the VM deployment below, the original Caddyfile and published ports remain
+unchanged; do not use the home-server override there.
+
+The user databases live in `/opt/picciuli/data/picciuli/users` on the VM and
+should be backed up every night.
 
 ## 1. Domain name
 
@@ -154,6 +252,12 @@ value); also set up a second factor for `admin` (*Personal information → Multi
 4. In the **Token Settings** of each application, set **Auth Token Type** to
    **JWT**. The API validates JWT access tokens; opaque tokens are rejected.
 
+   The API fetches ZITADEL signing keys from
+   `https://<auth-domain>/oauth/v2/keys` using the `Picciuli-API` User-Agent.
+   If protected API calls return `auth_unavailable`, verify that the API
+   container can reach this endpoint; Cloudflare may reject generic Python
+   User-Agent values.
+
    Then limit the token lifetimes, which Zitadel sets for the whole instance:
    *Default settings → OIDC Token lifetimes and expiration*:
 
@@ -173,9 +277,11 @@ value); also set up a second factor for `admin` (*Personal information → Multi
    a used one; there is nothing to enable. Users whose refresh token is older
    than the new limits sign in once more. See
    [Token storage](web.md#token-storage) for the reasoning.
-5. **Self-registration.** *Default settings → Login behavior and security*:
-   enable **Register allowed**. Under *Password complexity* pick your rules;
-   enable passkeys or OTP under *Login behavior* if you like.
+5. **Account creation.** Keep **Register allowed** disabled under *Default
+   settings → Login behavior and security*. Add users from the Zitadel console
+   instead of allowing public self-registration. Set the password rules under
+   *Password complexity*; enable passkeys or OTP under *Login behavior* if you
+   like.
 6. **Lockout (required).** Without a lockout policy, Zitadel allows unlimited
    password and authenticator-code guesses, and the API refuses native sign-in
    (see [Account lockout](#account-lockout-and-mfa)). Once the PAT and `.env`

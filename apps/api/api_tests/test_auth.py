@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import re
+from unittest.mock import patch
 
 import jwt
 import pytest
@@ -99,6 +100,16 @@ class TestVerifier:
         )
         assert verifier.issuer == ISSUER
         assert verifier.audience == AUDIENCE
+
+    def test_from_jwks_url_uses_picciuli_user_agent(self) -> None:
+        with patch("picciuli_api.auth.jwt.PyJWKClient") as jwks_client:
+            TokenVerifier.from_jwks_url(
+                "https://auth.test/keys", issuer=ISSUER, audience=AUDIENCE
+            )
+
+        assert jwks_client.call_args.kwargs["headers"] == {
+            "User-Agent": "Picciuli-API"
+        }
 
 
 class TestUser:
