@@ -244,6 +244,13 @@ function DebtTermsFields({
                 placeholder="e.g. 25.00"
               />
               <AmountField
+                label="Statement amount due in full"
+                value={draft.paymentFullAmount}
+                onChange={(paymentFullAmount) => update({ paymentFullAmount })}
+                placeholder="optional"
+                hint="For fixed statement charges such as stamp duty."
+              />
+              <AmountField
                 label="Credit limit"
                 value={draft.creditLimit}
                 onChange={(creditLimit) => update({ creditLimit })}

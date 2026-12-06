@@ -358,6 +358,9 @@ class DebtTerms:
         charges: Loans only: fixed charges included in every payment, such
             as an insurance premium; at most 10. A payment pays the interest
             first, then the charges in order, and the rest reduces the debt.
+        payment_full_amount: Credit cards only: a part of the statement
+            balance, such as stamp duty, included in full in the minimum
+            payment instead of being multiplied by `payment_percent`.
     """
 
     annual_rate: Decimal
@@ -371,6 +374,7 @@ class DebtTerms:
     propose_interest: bool = False
     propose_minimum: bool = False
     charges: tuple[DebtCharge, ...] = ()
+    payment_full_amount: int | None = None
 
 
 @dataclass(frozen=True, slots=True)

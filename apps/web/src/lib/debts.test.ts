@@ -43,6 +43,7 @@ describe('termsBody', () => {
       annual_rate: '19.9',
       payment: 2500,
       payment_percent: '3',
+      payment_full_amount: null,
       due_day: 15,
       statement_day: 1,
       credit_limit: null,
@@ -74,6 +75,12 @@ describe('termsBody', () => {
     expect(() =>
       termsBody({ ...loan, charges: [{ label: 'Fee', amount: '', categoryId: NONE_ID }] }, 'loan', money),
     ).toThrow(/amount of the Fee charge/);
+  });
+
+  it('keeps a card statement amount due in full out of the percentage base', () => {
+    expect(
+      termsBody({ ...card, paymentFullAmount: '2' }, 'credit_card', money)?.payment_full_amount,
+    ).toBe(200);
   });
 
   it('drops card fields from loans and returns null without terms', () => {

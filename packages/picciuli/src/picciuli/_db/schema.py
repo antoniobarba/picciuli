@@ -30,7 +30,7 @@ from picciuli.errors import SchemaVersionError
 
 from .tables import Base, MetaRow
 
-SCHEMA_VERSION: Final = 7
+SCHEMA_VERSION: Final = 8
 """Version of the schema created by this library release."""
 
 MigrationStep = Callable[[Connection], None]
@@ -518,6 +518,16 @@ def _upgrade_6_to_7(connection: Connection) -> None:
     connection.exec_driver_sql("ALTER TABLE accounts DROP COLUMN goal")
 
 
+# Schema version 8 adds an optional card statement amount due in full, such as
+# stamp duty, to the existing debt terms.
+def _upgrade_7_to_8(connection: Connection) -> None:
+    connection.exec_driver_sql(
+        "ALTER TABLE debt_terms ADD COLUMN payment_full_amount INTEGER "
+        "CONSTRAINT ck_debt_terms_payment_full_amount "
+        "CHECK (payment_full_amount IS NULL OR payment_full_amount > 0)"
+    )
+
+
 MIGRATIONS: Final[Mapping[int, MigrationStep]] = {
     1: _upgrade_1_to_2,
     2: _upgrade_2_to_3,
@@ -525,6 +535,7 @@ MIGRATIONS: Final[Mapping[int, MigrationStep]] = {
     4: _upgrade_4_to_5,
     5: _upgrade_5_to_6,
     6: _upgrade_6_to_7,
+    7: _upgrade_7_to_8,
 }
 """Upgrade steps keyed by the version they upgrade *from* (step `n` -> `n + 1`).
 

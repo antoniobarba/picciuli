@@ -29,6 +29,7 @@ function account(id: number, name: string, type: Account['type'], extra: Partial
 
 const terms = {
   payment_percent: null,
+  payment_full_amount: null,
   due_day: 15,
   statement_day: null,
   credit_limit: null,
@@ -234,6 +235,7 @@ describe('AccountForm', () => {
         annual_rate: '19.9',
         payment: 2500,
         payment_percent: '3',
+        payment_full_amount: null,
         due_day: 15,
         statement_day: 1,
         credit_limit: null,

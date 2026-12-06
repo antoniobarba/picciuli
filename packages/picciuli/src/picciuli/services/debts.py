@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from decimal import Decimal
 
 from sqlalchemy import select, update
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from picciuli import _calendar, _debt
 from picciuli import _validation as v
@@ -185,6 +185,7 @@ def validated_terms(
             ("a payment percent", percent),
             ("a statement day", statement_day),
             ("a credit limit", limit),
+            ("a minimum payment amount due in full", terms.payment_full_amount),
         ):
             if value is not None:
                 raise ValidationError(f"only credit cards have {name}")
@@ -226,6 +227,11 @@ def validated_terms(
         "credit_limit": limit,
         "payment_account_id": payer,
         "interest_category_id": category,
+        "payment_full_amount": None
+        if terms.payment_full_amount is None
+        else v.positive_amount(
+            terms.payment_full_amount, "minimum payment amount due in full"
+        ),
         "charges": _validated_charges(
             session, terms.charges, card=card, payment=payment
         ),
@@ -420,25 +426,43 @@ def on_category_delete(session: Session, category_id: int, target: int | None) -
 
 
 class Ledger:
-    """Daily balances and credits of one account."""
+    """Daily balances and card payments of one account."""
 
     def __init__(
         self, session: Session, account: AccountRow, *, exclude: int | None = None
     ) -> None:
+        account_split = aliased(SplitRow)
+        account_transactions = select(account_split.transaction_id).where(
+            account_split.account_id == account.id
+        )
         statement = (
-            select(TransactionRow.date, SplitRow.amount)
+            select(
+                TransactionRow.id,
+                TransactionRow.date,
+                SplitRow.account_id,
+                SplitRow.amount,
+            )
             .join(TransactionRow, SplitRow.transaction_id == TransactionRow.id)
-            .where(SplitRow.account_id == account.id)
-            .order_by(TransactionRow.date)
+            .where(TransactionRow.id.in_(account_transactions))
+            .order_by(TransactionRow.date, TransactionRow.id)
         )
         if exclude is not None:
             statement = statement.where(TransactionRow.id != exclude)
         flows: dict[dt.date, int] = {}
-        credits: dict[dt.date, int] = {}
-        for day, amount in session.execute(statement):
-            flows[day] = flows.get(day, 0) + amount
+        own_amounts: dict[int, tuple[dt.date, int]] = {}
+        payment_transactions: set[int] = set()
+        for transaction_id, day, split_account_id, amount in session.execute(statement):
+            if split_account_id == account.id:
+                flows[day] = flows.get(day, 0) + amount
+                saved_day, saved_amount = own_amounts.get(transaction_id, (day, 0))
+                own_amounts[transaction_id] = (saved_day, saved_amount + amount)
+            elif split_account_id is not None:
+                payment_transactions.add(transaction_id)
+        payments: dict[dt.date, int] = {}
+        for transaction_id in payment_transactions:
+            day, amount = own_amounts[transaction_id]
             if amount > 0:
-                credits[day] = credits.get(day, 0) + amount
+                payments[day] = payments.get(day, 0) + amount
         self._days = sorted(flows)
         self._flows = flows
         running = 0
@@ -446,12 +470,12 @@ class Ledger:
         for day in self._days:
             running += flows[day]
             self._totals.append(running)
-        self._credit_days = sorted(credits)
+        self._payment_days = sorted(payments)
         running = 0
-        self._credit_totals: list[int] = []
-        for day in self._credit_days:
-            running += credits[day]
-            self._credit_totals.append(running)
+        self._payment_totals: list[int] = []
+        for day in self._payment_days:
+            running += payments[day]
+            self._payment_totals.append(running)
         self._opening = account.opening_balance
         self._opening_date = account.opening_date
 
@@ -479,14 +503,14 @@ class Ledger:
             day += dt.timedelta(days=1)
         return result
 
-    def credits(self, after: dt.date, until: dt.date) -> int:
-        """Money credited to the account after `after`, up to `until` included."""
-        high = bisect.bisect_right(self._credit_days, until)
-        low = bisect.bisect_right(self._credit_days, after)
+    def payments(self, after: dt.date, until: dt.date) -> int:
+        """Money transferred into the account after `after`, up to `until`."""
+        high = bisect.bisect_right(self._payment_days, until)
+        low = bisect.bisect_right(self._payment_days, after)
         if high <= low:
             return 0
-        return self._credit_totals[high - 1] - (
-            self._credit_totals[low - 1] if low else 0
+        return self._payment_totals[high - 1] - (
+            self._payment_totals[low - 1] if low else 0
         )
 
 
@@ -508,7 +532,7 @@ def card_interest(ledger: Ledger, terms: DebtTermsRow, statement: dt.date) -> in
         return 0
     if terms.due_day is not None:
         due = _debt.on_or_after(previous + dt.timedelta(days=1), terms.due_day)
-        if ledger.credits(previous, due) >= owed:
+        if ledger.payments(previous, due) >= owed:
             return 0
     return _debt.daily_interest(
         ledger.owed_by_day(previous + dt.timedelta(days=1), statement), _rate(terms)
@@ -525,11 +549,11 @@ def card_minimum(ledger: Ledger, terms: DebtTermsRow, due: dt.date) -> int | Non
         card=True,
         payment=terms.payment,
         percent=_card_percent(terms),
+        payment_full_amount=terms.payment_full_amount or 0,
     )
     if minimum is None:
         return None
-    following = _debt.on_or_after(statement + dt.timedelta(days=1), terms.statement_day)
-    return max(0, minimum - ledger.credits(statement, following))
+    return max(0, minimum - ledger.payments(statement, due))
 
 
 def loan_interest(ledger: Ledger, terms: DebtTermsRow | None, day: dt.date) -> int:
@@ -765,13 +789,26 @@ class DebtService:
                 assert terms is not None
                 balance = balances[row.id]
                 plan_debt = _plan_debt(row, balance)
-                minimum = _debt.minimum_payment(
-                    plan_debt.owed,
-                    card=plan_debt.card,
-                    payment=terms.payment,
-                    percent=plan_debt.percent,
-                    charges=plan_debt.charges,
+                next_due = (
+                    None
+                    if terms.due_day is None
+                    else _debt.on_or_after(today, terms.due_day)
                 )
+                if (
+                    plan_debt.card
+                    and terms.statement_day is not None
+                    and next_due is not None
+                ):
+                    minimum = card_minimum(Ledger(session, row), terms, next_due)
+                else:
+                    minimum = _debt.minimum_payment(
+                        plan_debt.owed,
+                        card=plan_debt.card,
+                        payment=terms.payment,
+                        percent=plan_debt.percent,
+                        charges=plan_debt.charges,
+                        payment_full_amount=terms.payment_full_amount or 0,
+                    )
                 payoff = interest = charges = None
                 if plan_debt.owed == 0:
                     interest = charges = 0
@@ -788,9 +825,7 @@ class DebtService:
                         account=to_account(row),
                         balance=balance,
                         minimum_payment=minimum,
-                        next_due=None
-                        if terms.due_day is None
-                        else _debt.on_or_after(today, terms.due_day),
+                        next_due=next_due,
                         payoff=payoff,
                         interest_to_payoff=interest,
                         charges_to_payoff=charges,
@@ -1087,6 +1122,7 @@ def _plan_debt(row: AccountRow, balance: int) -> _debt.PlanDebt:
         payment=terms.payment,
         percent=_card_percent(terms),
         charges=sum(c.amount for c in terms.charges),
+        payment_full_amount=terms.payment_full_amount or 0,
     )
 
 

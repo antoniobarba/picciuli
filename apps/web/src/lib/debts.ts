@@ -59,6 +59,7 @@ export interface TermsDraft {
   rate: string;
   payment: string;
   percent: string;
+  paymentFullAmount: string;
   dueDay: string;
   statementDay: string;
   creditLimit: string;
@@ -84,6 +85,7 @@ export function emptyTermsDraft(): TermsDraft {
     rate: '',
     payment: '',
     percent: '',
+    paymentFullAmount: '',
     dueDay: '',
     statementDay: '',
     creditLimit: '',
@@ -104,6 +106,8 @@ export function termsDraftFromAccount(account: Account, money: MoneyFormat): Ter
     rate: terms.annual_rate,
     payment: terms.payment != null ? money.plain(terms.payment) : '',
     percent: terms.payment_percent ?? '',
+    paymentFullAmount:
+      terms.payment_full_amount != null ? money.plain(terms.payment_full_amount) : '',
     dueDay: terms.due_day != null ? String(terms.due_day) : '',
     statementDay: terms.statement_day != null ? String(terms.statement_day) : '',
     creditLimit: terms.credit_limit != null ? money.plain(terms.credit_limit) : '',
@@ -176,6 +180,7 @@ export function termsBody(draft: TermsDraft, type: AccountType, money: MoneyForm
         ? null
         : draft.interestCategoryId,
     payment_percent: null,
+    payment_full_amount: null,
     statement_day: null,
     credit_limit: null,
     propose_interest: false,
@@ -190,6 +195,11 @@ export function termsBody(draft: TermsDraft, type: AccountType, money: MoneyForm
   if (!card) body.charges = chargesBody(draft.charges, body.payment ?? null, money);
   if (card) {
     body.payment_percent = draft.percent.trim() ? parsePercent(draft.percent, 'minimum payment percent', 100) : null;
+    body.payment_full_amount = optionalPositive(
+      draft.paymentFullAmount,
+      money,
+      'amount due in full',
+    );
     body.statement_day = optionalDay(draft.statementDay, 'statement day');
     body.credit_limit = optionalPositive(draft.creditLimit, money, 'credit limit');
     body.propose_interest = draft.proposeInterest;

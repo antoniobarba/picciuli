@@ -62,11 +62,13 @@ def minimum_payment(
     payment: int | None,
     percent: Decimal | None,
     charges: int = 0,
+    payment_full_amount: int = 0,
 ) -> int | None:
     """What is due on `owed`, never more than `owed` plus `charges`; `None` if unknown.
 
     A loan owes its fixed `payment`, which includes its fixed `charges`. A
-    credit card owes `percent` of the balance, at least `payment` (the floor).
+    A credit card owes `percent` of the balance, at least `payment` (the
+    floor); `payment_full_amount` is a part of the balance due in full.
     """
     if owed <= 0:
         return 0
@@ -78,9 +80,14 @@ def minimum_payment(
     if percent is not None:
         with decimal.localcontext() as context:
             context.prec = 80
-            candidates.append(_round(Decimal(owed) * percent / 100))
+            full_amount = min(owed, payment_full_amount)
+            candidates.append(
+                full_amount + _round(Decimal(owed - full_amount) * percent / 100)
+            )
     if payment is not None:
         candidates.append(payment)
+    if payment_full_amount and percent is None:
+        candidates.append(payment_full_amount)
     if not candidates:
         return None
     return min(owed, max(candidates))
@@ -123,6 +130,8 @@ class PlanDebt:
     percent: Decimal | None
     charges: int = 0
     """Fixed charges included in every payment of a loan."""
+    payment_full_amount: int = 0
+    """Part of a card statement balance included in full in its minimum."""
 
     def fee(self, owed: int) -> int:
         """The fixed charges paid in a month in which `owed` is still owed."""
@@ -139,6 +148,7 @@ class PlanDebt:
             payment=self.payment,
             percent=self.percent,
             charges=self.charges,
+            payment_full_amount=self.payment_full_amount,
         )
         return self.fee(owed) if due is None else due
 

@@ -93,6 +93,7 @@ def to_debt_terms(row: AccountRow) -> DebtTerms | None:
         charges=tuple(
             DebtCharge(c.amount, c.category_id, c.label) for c in terms.charges
         ),
+        payment_full_amount=terms.payment_full_amount,
     )
 
 

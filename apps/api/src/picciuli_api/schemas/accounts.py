@@ -84,6 +84,10 @@ class DebtTermsOut(OutputModel):
         description="Credit cards: the minimum payment in percent of the "
         "statement balance."
     )
+    payment_full_amount: int | None = Field(
+        description="Credit cards: part of the statement balance, such as stamp "
+        "duty, included in full in the minimum payment."
+    )
     due_day: int | None
     statement_day: int | None
     credit_limit: int | None
@@ -113,6 +117,7 @@ class DebtTermsIn(InputModel):
     annual_rate: Percent = Field(examples=["19.9"])
     payment: PositiveAmount | None = None
     payment_percent: Percent | None = None
+    payment_full_amount: PositiveAmount | None = None
     due_day: Day | None = None
     statement_day: Day | None = None
     credit_limit: PositiveAmount | None = None
@@ -147,6 +152,7 @@ class DebtTermsIn(InputModel):
             annual_rate=self.annual_rate,
             payment=self.payment,
             payment_percent=self.payment_percent,
+            payment_full_amount=self.payment_full_amount,
             due_day=self.due_day,
             statement_day=self.statement_day,
             credit_limit=self.credit_limit,

@@ -10,6 +10,7 @@ CARD_TERMS: dict[str, Any] = {
     "annual_rate": "19.9",
     "payment": 2500,
     "payment_percent": "3",
+    "payment_full_amount": 200,
     "due_day": 15,
     "statement_day": 1,
     "credit_limit": 300000,
@@ -67,7 +68,7 @@ def test_card_terms_and_proposed_minimum_payments(alice: TestClient) -> None:
     (occurrence,) = alice.get(
         f"{API}/schedules/occurrences", params={"start": day, "end": day}
     ).json()
-    assert occurrence["amount"] == 3000
+    assert occurrence["amount"] == 3194
     assert [s["account_id"] for s in occurrence["splits"]] == [
         checking["id"],
         card["id"],
@@ -100,6 +101,16 @@ def test_terms_are_validated(alice: TestClient) -> None:
             "name": "Loan",
             "type": "loan",
             "debt_terms": {"annual_rate": "5", "statement_day": 3},
+        },
+    )
+    assert response.status_code == 422
+    assert "only credit cards" in response.json()["detail"]
+    response = alice.post(
+        f"{API}/accounts",
+        json={
+            "name": "Loan",
+            "type": "loan",
+            "debt_terms": {"annual_rate": "5", "payment_full_amount": 200},
         },
     )
     assert response.status_code == 422

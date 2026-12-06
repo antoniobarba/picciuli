@@ -80,6 +80,34 @@ def test_interest_and_minimum_payments() -> None:
         _debt.minimum_payment(200000, card=True, payment=2500, percent=Decimal(3))
         == 6000
     )
+    assert (
+        _debt.minimum_payment(
+            313698,
+            card=True,
+            payment=10000,
+            percent=Decimal(6),
+            payment_full_amount=200,
+        )
+        == 19010
+    )
+    assert (
+        _debt.minimum_payment(
+            100, card=True, payment=2500, percent=Decimal(6), payment_full_amount=200
+        )
+        == 100
+    )
+    assert (
+        _debt.PlanDebt(
+            id=1,
+            owed=313698,
+            annual_rate=Decimal(14),
+            card=True,
+            payment=10000,
+            percent=Decimal(6),
+            payment_full_amount=200,
+        ).minimum(313698)
+        == 19010
+    )
     assert _debt.minimum_payment(1000, card=True, payment=2500, percent=None) == 1000
     assert _debt.minimum_payment(5000, card=False, payment=None, percent=None) is None
     assert _debt.on_or_after(d(31), 25) == d(25, 2)
@@ -440,10 +468,58 @@ def test_card_interest_and_minimum_wait_for_confirmation(
         ExternalSplit(-150, interest.id, "Interest"),
     )
     # A partial payment reduces the minimum still due.
+    book.transactions.record_income(d(12, 2), 500, account_id=card.id)
     book.transactions.record_transfer(
         d(15, 2), 1000, from_account_id=checking.id, to_account_id=card.id
     )
     assert book.debts.card_minimum(card.id, d(25, 2)) == 2500 - 1000
+
+
+def test_card_refund_does_not_count_as_a_payment_or_earn_a_grace_period(
+    book: Book, card: Account
+) -> None:
+    book.debts.set_terms(
+        card.id,
+        DebtTerms(
+            Decimal(20),
+            payment=2500,
+            due_day=25,
+            statement_day=10,
+        ),
+    )
+    book.transactions.record_expense(d(5), 10000, account_id=card.id)
+    book.transactions.record_income(d(15), 10000, account_id=card.id)
+
+    assert book.debts.card_minimum(card.id, d(25, 1)) == 2500
+    assert book.debts.card_interest(card.id, d(10, 2)) > 0
+
+
+def test_card_status_uses_statement_balance_and_full_amount_component(
+    book: Book, card: Account
+) -> None:
+    book.debts.set_terms(
+        card.id,
+        DebtTerms(
+            Decimal(14),
+            payment=10000,
+            payment_percent=Decimal(6),
+            due_day=5,
+            statement_day=23,
+            payment_full_amount=200,
+        ),
+    )
+    book.transactions.record_expense(d(10, 11, 2026), 313498, account_id=card.id)
+    book.transactions.record_expense(d(23, 11, 2026), 200, account_id=card.id)
+    book.transactions.record_expense(d(25, 11, 2026), 25000, account_id=card.id)
+    book.transactions.record_income(d(26, 11, 2026), 5000, account_id=card.id)
+    checking = book.accounts.create("Checking", AccountType.CHECKING)
+    book.transactions.record_transfer(
+        d(27, 11, 2026), 5000, from_account_id=checking.id, to_account_id=card.id
+    )
+
+    (status,) = book.debts.list(today=d(30, 11, 2026))
+    assert status.next_due == d(5, 12, 2026)
+    assert status.minimum_payment == 14010
 
 
 def test_catch_up_predicts_after_recording_automatic_charges(

@@ -104,6 +104,10 @@ class DebtTermsRow(Base):
             "payment_account_id IS NULL OR payment_account_id != account_id",
             name="ck_debt_terms_payment_account",
         ),
+        CheckConstraint(
+            "payment_full_amount IS NULL OR payment_full_amount > 0",
+            name="ck_debt_terms_payment_full_amount",
+        ),
     )
 
     account_id: Mapped[int] = mapped_column(
@@ -123,6 +127,7 @@ class DebtTermsRow(Base):
     interest_category_id: Mapped[int | None] = mapped_column(
         ForeignKey("categories.id", ondelete="RESTRICT")
     )
+    payment_full_amount: Mapped[int | None] = mapped_column(Integer)
     charges: Mapped[list[DebtChargeRow]] = relationship(
         cascade="all, delete-orphan",
         order_by="DebtChargeRow.position",

@@ -11632,6 +11632,19 @@
             ],
             "title": "Payment Percent"
           },
+          "payment_full_amount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Full Amount"
+          },
           "due_day": {
             "anyOf": [
               {
@@ -11776,6 +11789,18 @@
             "title": "Payment Percent",
             "description": "Credit cards: the minimum payment in percent of the statement balance."
           },
+          "payment_full_amount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Full Amount",
+            "description": "Credit cards: part of the statement balance, such as stamp duty, included in full in the minimum payment."
+          },
           "due_day": {
             "anyOf": [
               {
@@ -11855,6 +11880,7 @@
           "annual_rate",
           "payment",
           "payment_percent",
+          "payment_full_amount",
           "due_day",
           "statement_day",
           "credit_limit",

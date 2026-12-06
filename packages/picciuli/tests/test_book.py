@@ -387,7 +387,7 @@ def test_version_3_is_upgraded_to_version_4_without_losing_data(
     assert after["accounts"] == _without_goal(before["accounts"])
     assert dict(after["meta"]) == {  # type: ignore[arg-type]
         **dict(before["meta"]),  # type: ignore[arg-type]
-        "schema_version": "7",
+        "schema_version": "8",
         "period_start_day": "",
         "period_weekend_shift": "1",
     }
@@ -492,7 +492,7 @@ def test_version_4_is_upgraded_to_version_5_without_losing_data(
     assert after["accounts"] == _without_goal(before["accounts"])
     assert dict(after["meta"]) == {  # type: ignore[arg-type]
         **dict(before["meta"]),  # type: ignore[arg-type]
-        "schema_version": "7",
+        "schema_version": "8",
     }
     for table in set(before) - {"meta", "accounts"}:
         assert after[table] == before[table], table
@@ -551,7 +551,8 @@ def test_version_5_is_upgraded_through_every_step_without_losing_data(
 
     Book.open(path).close()
 
-    # 5 -> 6 adds the empty `debt_charges`; 6 -> 7 converts the account goal.
+    # 5 -> 6 adds `debt_charges`; 6 -> 7 converts goals; 7 -> 8 adds the
+    # optional full-payment amount to card terms.
     after = _rows(path)
     assert set(after) == set(before) | {"debt_charges", "savings_goals"}
     assert after["debt_charges"] == []
@@ -559,8 +560,9 @@ def test_version_5_is_upgraded_through_every_step_without_losing_data(
         (1, 1, "Checking", 250000, 250000, None, "normal")
     ]
     assert after["accounts"] == _without_goal(before["accounts"])
-    assert ("schema_version", "7") in after["meta"]
-    for table in set(before) - {"meta", "accounts"}:
+    assert ("schema_version", "8") in after["meta"]
+    assert after["debt_terms"] == [(*row, None) for row in before["debt_terms"]]
+    for table in set(before) - {"meta", "accounts", "debt_terms"}:
         assert after[table] == before[table], table
     # One backup of the file as it was before the first step.
     assert [p.name for p in tmp_path.glob("*.bak")] == ["v5.db.schema-v5.bak"]
@@ -659,7 +661,7 @@ def test_version_6_is_upgraded_to_savings_goals_after_a_backup(
     assert {g.priority for g in goals} == {GoalPriority.NORMAL}
     after = _rows(path)
     assert after["accounts"] == _without_goal(before["accounts"])
-    assert ("schema_version", "7") in after["meta"]
+    assert ("schema_version", "8") in after["meta"]
     for table in set(before) - {"meta", "accounts"}:
         assert after[table] == before[table], table
 

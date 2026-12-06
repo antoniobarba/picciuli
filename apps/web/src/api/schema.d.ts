@@ -2153,6 +2153,8 @@ export interface components {
             payment?: number | null;
             /** Payment Percent */
             payment_percent?: string | number | null;
+            /** Payment Full Amount */
+            payment_full_amount?: number | null;
             /** Due Day */
             due_day?: number | null;
             /** Statement Day */
@@ -2206,6 +2208,11 @@ export interface components {
              * @description Credit cards: the minimum payment in percent of the statement balance.
              */
             payment_percent: string | null;
+            /**
+             * Payment Full Amount
+             * @description Credit cards: part of the statement balance, such as stamp duty, included in full in the minimum payment.
+             */
+            payment_full_amount: number | null;
             /** Due Day */
             due_day: number | null;
             /** Statement Day */
