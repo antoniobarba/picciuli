@@ -99,7 +99,7 @@ services:
 
   zitadel-api:
     <<: *hardening
-    image: ghcr.io/zitadel/zitadel:v4.20.3@sha256:1b30fea7ed88826dc0a98dacee4e2f2c8b05201fd26f5e4cb5386615b29f7638
+    image: ghcr.io/zitadel/zitadel:v4.21.0@sha256:07029b6b0690a089f4f518f6c0ef8a9b9ec30045a2514af139de4170e7b933c4
     # The image's "zitadel" user; it owns the zitadel-bootstrap volume.
     user: "1000:1000"
     mem_limit: 1g
