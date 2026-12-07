@@ -14,14 +14,8 @@ from pydantic import SecretStr, ValidationError
 
 from api_tests.helpers import FakeClock
 from picciuli_api import Settings, create_app
-from picciuli_api.login import (
-    Flow,
-    Login,
-    Throttle,
-    UpstreamError,
-    Zitadel,
-    client_key,
-)
+from picciuli_api.login import Flow, Login, Throttle, client_key
+from picciuli_api.zitadel import UpstreamError, Zitadel
 
 ORIGIN = "https://app.test"
 
@@ -644,7 +638,7 @@ def test_transport_failures_hide_secrets(
     def unavailable(*args: Any, **kwargs: Any) -> Any:
         raise failure
 
-    monkeypatch.setattr("picciuli_api.login.urlopen", unavailable)
+    monkeypatch.setattr("picciuli_api.zitadel.urlopen", unavailable)
     with pytest.raises(HTTPException) as error:
         Zitadel(login_settings).call("POST", "/v2/sessions", {"password": "secret"})
     assert error.value.status_code == 503
@@ -665,7 +659,7 @@ def test_transport_serializes_credentials_without_logging(
         assert json.loads(request.data) == {"checks": {}}
         return BytesIO(b'{"sessionId":"session"}')
 
-    monkeypatch.setattr("picciuli_api.login.urlopen", upstream)
+    monkeypatch.setattr("picciuli_api.zitadel.urlopen", upstream)
     assert Zitadel(login_settings).call("POST", "/v2/sessions", {"checks": {}}) == {
         "sessionId": "session"
     }

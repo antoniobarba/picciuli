@@ -1,7 +1,8 @@
-"""Picciuli's confidential, same-origin Zitadel login client.
+"""Picciuli's confidential, same-origin login client for the Zitadel identity service.
 
-The browser never receives the service PAT or Zitadel session tokens. OIDC
-access and refresh tokens are still issued through authorization code + PKCE.
+The browser never receives the service PAT or Zitadel session tokens; the
+protocol-specific calls live in `picciuli_api.zitadel`. OIDC access and
+refresh tokens are still issued through authorization code + PKCE.
 """
 
 from __future__ import annotations
@@ -9,17 +10,13 @@ from __future__ import annotations
 import base64
 import hashlib
 import ipaddress
-import json
 import logging
 import math
 import threading
 import time
 from collections.abc import Callable
 from typing import Annotated, Any, Literal
-from urllib.error import HTTPError, URLError
-from urllib.parse import quote, urlencode, urlsplit
-from urllib.request import Request as URLRequest
-from urllib.request import urlopen
+from urllib.parse import urlsplit
 
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import (
@@ -33,6 +30,7 @@ from fastapi import (
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from picciuli_api.config import Settings
+from picciuli_api.zitadel import UNAVAILABLE, UpstreamError, Zitadel
 
 _LOG = logging.getLogger(__name__)
 _TTL = 600
@@ -43,7 +41,7 @@ _ACCOUNT_LIMIT = (10, 900.0)
 """Attempts per username, user ID or Zitadel session and window, in seconds."""
 _LOCKOUT_RECHECK = (300.0, 60.0)
 """Seconds before re-reading the lockout policy when present and when missing."""
-_UNAVAILABLE = "Sign-in is temporarily unavailable."
+_PASSWORD_SIGNIN_DISABLED = "Password sign-in is disabled for this organization."
 Text = Annotated[str, Field(min_length=1, max_length=200)]
 Code = Annotated[str, Field(min_length=1, max_length=20)]
 
@@ -115,16 +113,6 @@ class Flow(BaseModel):
     stage: str = "login"
 
 
-class UpstreamError(HTTPException):
-    """A rejected Zitadel request, without its potentially sensitive body."""
-
-    def __init__(self, status: int) -> None:
-        super().__init__(
-            400, "The details or code were not accepted. Check them and try again."
-        )
-        self.status = status
-
-
 def client_key(host: str) -> str:
     """Group addresses one client can cheaply rotate through (an IPv6 /64)."""
     try:
@@ -180,47 +168,6 @@ def too_many(wait: float, message: str) -> HTTPException:
     )
 
 
-class Zitadel:
-    """Small server-only client for the documented v2 JSON APIs."""
-
-    def __init__(self, settings: Settings) -> None:
-        self.settings = settings
-
-    def call(
-        self, method: str, path: str, body: dict[str, Any] | None = None
-    ) -> dict[str, Any]:
-        """Call Zitadel with a bounded timeout and sanitized errors."""
-        token_file = self.settings.login_token_file
-        if token_file is None:
-            _LOG.error("Native login has no identity service token configured")
-            raise HTTPException(503, _UNAVAILABLE)
-        try:
-            token = token_file.read_text().strip()
-            request = URLRequest(
-                self.settings.oidc_issuer.rstrip("/") + path,
-                data=json.dumps(body).encode() if body is not None else None,
-                headers={
-                    "Authorization": f"Bearer {token}",
-                    "Content-Type": "application/json",
-                    "Accept": "application/json",
-                },
-                method=method,
-            )
-            with urlopen(request, timeout=15) as response:
-                result: dict[str, Any] = json.load(response)
-            if not isinstance(result, dict):
-                raise ValueError("invalid identity response")
-            return result
-        except HTTPError as exc:
-            if exc.code >= 500 or exc.code in {401, 403}:
-                _LOG.error("Identity service rejected a server request: %s", exc.code)
-                raise HTTPException(503, _UNAVAILABLE) from exc
-            raise UpstreamError(exc.code) from exc
-        except (OSError, URLError, ValueError) as exc:
-            _LOG.error("Identity service unavailable (%s)", type(exc).__name__)
-            raise HTTPException(503, _UNAVAILABLE) from exc
-
-
 class Login:
     """Login orchestration and its encrypted, expiring browser state."""
 
@@ -271,14 +218,8 @@ class Login:
         if now < self.lockout_checked_until:
             ok = self.lockout_ok
         else:
-            query = urlencode({"ctx.orgId": self.settings.login_org_id})
             try:
-                policy = self.zitadel.call("GET", f"/v2/settings/lockout?{query}")
-                settings = policy.get("settings", {})
-                ok = (
-                    int(settings.get("maxPasswordAttempts", 0)) > 0
-                    and int(settings.get("maxOtpAttempts", 0)) > 0
-                )
+                ok = self.zitadel.lockout_ok()
             except (UpstreamError, AttributeError, TypeError, ValueError):
                 ok = False
             self.lockout_ok = ok
@@ -293,7 +234,7 @@ class Login:
                     else "password and OTP guessing is not limited",
                 )
         if not ok and self.settings.login_require_lockout:
-            raise HTTPException(503, _UNAVAILABLE)
+            raise HTTPException(503, UNAVAILABLE)
 
     def save(self, response: Response, flow: Flow, *, session: bool = False) -> None:
         """Seal state in a host-only HttpOnly cookie."""
@@ -325,65 +266,34 @@ class Login:
 
     def policy(self) -> dict[str, Any]:
         """Use organization settings, not just instance defaults."""
-        query = urlencode({"ctx.orgId": self.settings.login_org_id})
-        result: dict[str, Any] = self.zitadel.call(
-            "GET", f"/v2/settings/login?{query}"
-        )["settings"]
-        return result
+        return self.zitadel.policy()
+
+    def require_password_signin(self, policy: dict[str, Any]) -> None:
+        """Reject sign-in unless the organization allows local passwords."""
+        if not policy.get("allowUsernamePassword") or not policy.get(
+            "allowLocalAuthentication"
+        ):
+            raise HTTPException(403, _PASSWORD_SIGNIN_DISABLED)
 
     def user(self, user_id: str) -> dict[str, Any]:
-        """Only human users of the configured organization may use this client.
-
-        Unknown and foreign users fail alike, so user IDs cannot be probed.
-        """
-        user: dict[str, Any] = self.zitadel.call(
-            "GET", f"/v2/users/{quote(user_id, safe='')}"
-        )["user"]
-        if (
-            user["details"]["resourceOwner"] != self.settings.login_org_id
-            or "human" not in user
-            or user.get("state") not in {"USER_STATE_ACTIVE", "USER_STATE_INITIAL"}
-        ):
-            raise UpstreamError(404)
-        return user
+        """Only active human users of the configured organization."""
+        return self.zitadel.user(user_id)
 
     def session(self, flow: Flow) -> dict[str, Any]:
         """Read the verified factors from Zitadel, never from browser input."""
-        query = urlencode({"sessionToken": flow.session_token})
-        result: dict[str, Any] = self.zitadel.call(
-            "GET", f"/v2/sessions/{quote(flow.session_id, safe='')}?{query}"
-        )["session"]
-        return result
+        return self.zitadel.get_session(flow.session_id, flow.session_token)
 
     def check(self, flow: Flow, checks: dict[str, Any]) -> None:
         """Update a session and always retain the latest session token."""
-        result = self.zitadel.call(
-            "PATCH",
-            f"/v2/sessions/{quote(flow.session_id, safe='')}",
-            {"sessionToken": flow.session_token, "checks": checks},
+        result = self.zitadel.update_session(
+            flow.session_id, flow.session_token, checks
         )
         flow.session_token = result["sessionToken"]
 
     def authenticate(self, flow: Flow, username: str, password: str) -> None:
         """Create a fresh password-checked session for every sign-in."""
-        policy = self.policy()
-        if not policy.get("allowUsernamePassword") or not policy.get(
-            "allowLocalAuthentication"
-        ):
-            raise HTTPException(
-                403, "Password sign-in is disabled for this organization."
-            )
-        result = self.zitadel.call(
-            "POST",
-            "/v2/sessions",
-            {
-                "checks": {
-                    "user": {"loginName": username},
-                    "password": {"password": password},
-                },
-                "lifetime": f"{_SESSION_TTL}s",
-            },
-        )
+        self.require_password_signin(self.policy())
+        result = self.zitadel.create_session(username, password, f"{_SESSION_TTL}s")
         flow.session_id = result["sessionId"]
         flow.session_token = result["sessionToken"]
         flow.user_id = self.session(flow)["factors"]["user"]["id"]
@@ -396,21 +306,13 @@ class Login:
             raise HTTPException(403, "Please sign in again.")
         human = self.user(flow.user_id)["human"]
         policy = self.policy()
-        if not policy.get("allowUsernamePassword") or not policy.get(
-            "allowLocalAuthentication"
-        ):
-            raise HTTPException(
-                403, "Password sign-in is disabled for this organization."
-            )
+        self.require_password_signin(policy)
         if human.get("passwordChangeRequired"):
             flow.stage = "change-password"
         elif not human["email"].get("isVerified"):
             flow.stage = "verify-email"
         else:
-            methods = self.zitadel.call(
-                "GET",
-                f"/v2/users/{quote(flow.user_id, safe='')}/authentication_methods",
-            ).get("authMethodTypes", [])
+            methods = self.zitadel.authentication_methods(flow.user_id)
             second = {
                 "AUTHENTICATION_METHOD_TYPE_TOTP",
                 "AUTHENTICATION_METHOD_TYPE_U2F",
@@ -442,16 +344,9 @@ class Login:
                 else:
                     flow.stage = "setup-totp"
             else:
-                callback = self.zitadel.call(
-                    "POST",
-                    f"/v2/oidc/auth_requests/{quote(flow.auth_request, safe='')}",
-                    {
-                        "session": {
-                            "sessionId": flow.session_id,
-                            "sessionToken": flow.session_token,
-                        }
-                    },
-                )["callbackUrl"]
+                callback = self.zitadel.attach_session(
+                    flow.auth_request, flow.session_id, flow.session_token
+                )
                 parsed = urlsplit(callback)
                 if (
                     f"{parsed.scheme}://{parsed.netloc}{parsed.path}"
@@ -482,20 +377,15 @@ def create_login_router(settings: Settings) -> APIRouter:
         prefix="/api/auth", include_in_schema=False, dependencies=[Depends(login.guard)]
     )
 
-    def call(method: str, path: str, body: dict[str, Any]) -> dict[str, Any]:
+    @router.post("/start")
+    def start(data: Start, response: Response) -> dict[str, Any]:
+        login.require_lockout()
         try:
-            return login.zitadel.call(method, path, body)
+            auth = login.zitadel.auth_request(data.auth_request)
         except UpstreamError as exc:
             raise HTTPException(
                 400, "The details or code were not accepted. Check them and try again."
             ) from exc
-
-    @router.post("/start")
-    def start(data: Start, response: Response) -> dict[str, Any]:
-        login.require_lockout()
-        auth = call(
-            "GET", f"/v2/oidc/auth_requests/{quote(data.auth_request, safe='')}", {}
-        )["authRequest"]
         if (
             auth["clientId"] != settings.login_client_id
             or auth["redirectUri"] != settings.login_origin + "/callback"
@@ -503,10 +393,7 @@ def create_login_router(settings: Settings) -> APIRouter:
             raise HTTPException(403, "This sign-in request is not for Picciuli.")
         login.save(response, Flow(auth_request=data.auth_request))
         policy = login.policy()
-        query = urlencode({"ctx.orgId": settings.login_org_id})
-        password = login.zitadel.call(
-            "GET", f"/v2/settings/password/complexity?{query}"
-        )["settings"]
+        password = login.zitadel.password_policy()
         return {
             "step": "login",
             "can_register": bool(policy.get("allowRegister")),
@@ -535,24 +422,18 @@ def create_login_router(settings: Settings) -> APIRouter:
         flow = login.load(request)
         if not login.policy().get("allowRegister"):
             raise HTTPException(403, "Registration is currently disabled.")
-        result = call(
-            "POST",
-            "/v2/users/human",
-            {
-                "organization": {"orgId": settings.login_org_id},
-                "username": data.username,
-                "profile": {
-                    "givenName": data.given_name,
-                    "familyName": data.family_name,
-                },
-                "email": {
-                    "email": data.username,
-                    "sendCode": login.email_template("/verify-email"),
-                },
-                "password": {"password": data.password, "changeRequired": False},
-            },
-        )
-        flow.user_id = result["userId"]
+        try:
+            flow.user_id = login.zitadel.create_user(
+                username=data.username,
+                password=data.password,
+                given_name=data.given_name,
+                family_name=data.family_name,
+                send_code=login.email_template("/verify-email"),
+            )
+        except UpstreamError as exc:
+            raise HTTPException(
+                400, "The details or code were not accepted. Check them and try again."
+            ) from exc
         flow.stage = "registered"
         login.save(response, flow)
         # Registration never authenticates a user or marks an email verified.
@@ -563,11 +444,12 @@ def create_login_router(settings: Settings) -> APIRouter:
         login.limit(user=data.user_id)
         # Unknown, foreign and wrong-code requests share one generic 400.
         login.user(data.user_id)
-        call(
-            "POST",
-            f"/v2/users/{quote(data.user_id, safe='')}/email/verify",
-            {"verificationCode": data.code},
-        )
+        try:
+            login.zitadel.verify_email(data.user_id, data.code)
+        except UpstreamError as exc:
+            raise HTTPException(
+                400, "The details or code were not accepted. Check them and try again."
+            ) from exc
         response.headers["Cache-Control"] = "no-store"
         return {"step": "verified"}
 
@@ -578,11 +460,13 @@ def create_login_router(settings: Settings) -> APIRouter:
         flow = login.load(request)
         login.limit(user=flow.user_id, session=flow.session_id)
         if flow.stage in {"registered", "verify-email"}:
-            call(
-                "POST",
-                f"/v2/users/{quote(flow.user_id, safe='')}/email/verify",
-                {"verificationCode": data.code},
-            )
+            try:
+                login.zitadel.verify_email(flow.user_id, data.code)
+            except UpstreamError as exc:
+                raise HTTPException(
+                    400,
+                    "The details or code were not accepted. Check them and try again.",
+                ) from exc
             if flow.stage == "registered":
                 return {"step": "verified"}
         elif flow.stage == "totp":
@@ -601,10 +485,8 @@ def create_login_router(settings: Settings) -> APIRouter:
         flow = login.load(request)
         if flow.stage not in {"registered", "verify-email"}:
             raise HTTPException(409, "There is no email verification in progress.")
-        call(
-            "POST",
-            f"/v2/users/{quote(flow.user_id, safe='')}/email/resend",
-            {"sendCode": login.email_template("/verify-email")},
+        login.zitadel.resend_verification_email(
+            flow.user_id, login.email_template("/verify-email")
         )
         return {"step": flow.stage}
 
@@ -613,8 +495,7 @@ def create_login_router(settings: Settings) -> APIRouter:
         flow = login.load(request)
         if flow.stage != "setup-totp":
             raise HTTPException(409, "Authenticator setup is not available.")
-        result = call("POST", f"/v2/users/{quote(flow.user_id, safe='')}/totp", {})
-        return {"step": "setup-totp", "secret": result["secret"]}
+        return {"step": "setup-totp", "secret": login.zitadel.create_totp(flow.user_id)}
 
     @router.post("/confirm-totp")
     def confirm_totp(
@@ -624,11 +505,7 @@ def create_login_router(settings: Settings) -> APIRouter:
         if flow.stage != "setup-totp":
             raise HTTPException(409, "Authenticator setup is not available.")
         login.limit(user=flow.user_id, session=flow.session_id)
-        call(
-            "POST",
-            f"/v2/users/{quote(flow.user_id, safe='')}/totp/verify",
-            {"code": data.code},
-        )
+        login.zitadel.verify_totp(flow.user_id, data.code)
         # Enrollment consumes a TOTP; ask for the next code to authenticate.
         flow.stage = "totp"
         login.save(response, flow)
@@ -636,32 +513,9 @@ def create_login_router(settings: Settings) -> APIRouter:
 
     def send_reset(username: str) -> None:
         try:
-            users = login.zitadel.call(
-                "POST",
-                "/v2/users",
-                {
-                    "query": {"limit": 2},
-                    "queries": [
-                        {
-                            "organizationIdQuery": {
-                                "organizationId": settings.login_org_id
-                            }
-                        },
-                        {
-                            "emailQuery": {
-                                "emailAddress": username,
-                                "method": "TEXT_QUERY_METHOD_EQUALS_IGNORE_CASE",
-                            }
-                        },
-                    ],
-                },
-            ).get("result", [])
-            for user in users:
-                login.zitadel.call(
-                    "POST",
-                    f"/v2/users/{quote(user['userId'], safe='')}/password_reset",
-                    {"sendLink": login.email_template("/reset-password")},
-                )
+            send_link = login.email_template("/reset-password")
+            for user in login.zitadel.find_users_by_email(username):
+                login.zitadel.request_password_reset(user["userId"], send_link)
         except HTTPException as exc:
             _LOG.warning("A password reset could not be sent (%s)", exc.status_code)
 
@@ -680,14 +534,7 @@ def create_login_router(settings: Settings) -> APIRouter:
             raise HTTPException(403, "Password recovery is disabled.")
         login.limit(user=data.user_id)
         login.user(data.user_id)
-        call(
-            "POST",
-            f"/v2/users/{quote(data.user_id, safe='')}/password",
-            {
-                "newPassword": {"password": data.password, "changeRequired": False},
-                "verificationCode": data.code,
-            },
-        )
+        login.zitadel.reset_password(data.user_id, data.password, data.code)
         return {"step": "password-reset"}
 
     @router.post("/change-password")
@@ -698,13 +545,8 @@ def create_login_router(settings: Settings) -> APIRouter:
         if flow.stage != "change-password":
             raise HTTPException(409, "A password change is not in progress.")
         login.limit(user=flow.user_id, session=flow.session_id)
-        call(
-            "POST",
-            f"/v2/users/{quote(flow.user_id, safe='')}/password",
-            {
-                "newPassword": {"password": data.password, "changeRequired": False},
-                "currentPassword": data.current_password,
-            },
+        login.zitadel.change_password(
+            flow.user_id, data.password, data.current_password
         )
         try:
             login.check(flow, {"password": {"password": data.password}})
@@ -720,11 +562,7 @@ def create_login_router(settings: Settings) -> APIRouter:
         if request.cookies.get(name):
             flow = login.load(request, session=True)
             try:
-                login.zitadel.call(
-                    "DELETE",
-                    f"/v2/sessions/{quote(flow.session_id, safe='')}",
-                    {"sessionToken": flow.session_token},
-                )
+                login.zitadel.delete_session(flow.session_id, flow.session_token)
             except UpstreamError as exc:
                 if exc.status != 404:
                     raise HTTPException(
