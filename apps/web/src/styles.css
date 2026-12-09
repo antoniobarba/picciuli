@@ -1182,6 +1182,18 @@ input[type='range'] {
   border-left-color: var(--positive);
 }
 
+/* Toast actions (e.g. Undo): a toast with an action stays ~8s and offers a button. */
+
+.toast-action {
+  align-self: flex-start;
+  margin-top: 0.45rem;
+}
+
+.toast-action:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 /* Welcome */
 
 .splash,

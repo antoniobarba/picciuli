@@ -1,11 +1,10 @@
 import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { unwrap } from '../api/client';
-import { useAccounts, useApiMutation, useCategories, useMoney, useRegister, useValuations } from '../api/queries';
+import { useAccounts, useCategories, useMoney, useRegister, useValuations } from '../api/queries';
+import { useDeleteTransaction } from '../api/undo';
 import type { Transaction } from '../api/types';
 import { useEditors } from '../app/editors';
-import { useConfirm, useNotify } from '../components/feedback';
-import { errorMessage } from '../components/forms';
+import { useNotify } from '../components/feedback';
 import { AccountForm } from '../forms/AccountForm';
 import { Amount, Empty, Loading, PageHeader, RowMenu } from '../components/ui';
 import { TransactionListControls, useTransactionList } from '../components/TransactionListControls';
@@ -39,7 +38,6 @@ export function Register() {
   const id = Number(accountId);
   const money = useMoney();
   const editors = useEditors();
-  const confirm = useConfirm();
   const notify = useNotify();
   const register = useRegister(id);
   const accounts = byId(useAccounts(true).data);
@@ -50,20 +48,7 @@ export function Register() {
   const account = register.data?.account;
   const [editing, setEditing] = useState(false);
 
-  const remove = useApiMutation((api, transactionId: number) =>
-    unwrap(
-      api.DELETE('/api/v1/transactions/{transaction_id}', { params: { path: { transaction_id: transactionId } } }),
-    ),
-  );
-  const deleteTransaction = async (transaction: Transaction) => {
-    if (await confirm({ title: `Delete “${transactionTitle(transaction)}”?` })) {
-      try {
-        await remove.mutateAsync(transaction.id);
-      } catch (error) {
-        notify(errorMessage(error), { title: 'Cannot do that', kind: 'error' });
-      }
-    }
-  };
+  const deleteTransaction = useDeleteTransaction();
   const newTransaction = () => {
     if (account?.is_closed) notify('Reopen the account to add transactions.', { kind: 'warning' });
     else editors.newTransaction({ day: todayDay(), accountId: id });
