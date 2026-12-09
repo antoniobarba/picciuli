@@ -119,8 +119,7 @@ months, and entering every expense takes more effort than it should.
    a confirmation before the action.
 2. **Duplicate transaction** in the ⋯ menu, and **Split evenly** in the split
    editor.
-3. **Search in the Overview,** or a global search in the command palette
-   (Ctrl+K) that finds transactions.
+3. (deleted, done)
 4. **A calculator in amount fields:** typing `12.50+8.30` gives the total.
 5. **Quick actions from the home-screen icon** (installed-app shortcuts) for
    "New expense", and a share target for receipt photos.
