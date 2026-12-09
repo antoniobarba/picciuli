@@ -688,6 +688,27 @@ button {
   background: var(--negative);
 }
 
+/* Budget pace: amber fill when spending runs ahead of the period's pace,
+   plus the "expected by today" tick. The tick uses --text so it stays
+   visible in both themes; it is decorative (aria-hidden in the markup). */
+.progress {
+  position: relative;
+}
+
+.progress.near > span {
+  background: var(--warning);
+}
+
+.progress .pace-marker {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--text);
+  pointer-events: none;
+}
+
 .progress-cell {
   display: inline-flex;
   align-items: center;
