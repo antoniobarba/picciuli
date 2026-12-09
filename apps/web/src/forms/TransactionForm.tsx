@@ -5,6 +5,7 @@ import type { Account, Category, Schedule, Transaction } from '../api/types';
 import { DateField } from '../components/DateField';
 import { AmountField, FormDialog, SelectField, TextField, type Option } from '../components/forms';
 import { useConfirm } from '../components/feedback';
+import { parseMoneyText } from '../lib/calc';
 import { todayDay, type Day } from '../lib/dates';
 import { isLoan } from '../lib/debts';
 import { byId, categoryTree, movesShares, transactionTitle } from '../lib/format';
@@ -342,7 +343,7 @@ function LoanSplitSuggestion({
   let amount: number | null = null;
   try {
     date = parseDate(draft.date, today);
-    amount = draft.amount.trim() ? money.parse(draft.amount) : null;
+    amount = draft.amount.trim() ? parseMoneyText(draft.amount, money) : null;
   } catch {
     // Nothing to suggest until the date and the amount are valid.
   }

@@ -9,6 +9,7 @@ import { AmountField } from '../components/forms';
 import { Amount, Empty, Loading, PageHeader, ProgressBar } from '../components/ui';
 import { AccountForm } from '../forms/AccountForm';
 import { LoanPaymentForm } from '../forms/DebtForms';
+import { parseMoneyText } from '../lib/calc';
 import { addDays, shortDate, todayDay, type Day } from '../lib/dates';
 import {
   belowRate,
@@ -339,7 +340,7 @@ function Planner({
   let extra = 0;
   let extraError: string | null = null;
   try {
-    const typed = extraText.trim() ? money.parse(extraText) : 0;
+    const typed = extraText.trim() ? parseMoneyText(extraText, money) : 0;
     if (typed < 0) throw new InputError('the extra payment cannot be negative');
     extra = typed;
   } catch (error) {

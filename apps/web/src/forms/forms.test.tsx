@@ -112,6 +112,65 @@ describe('TransactionForm', () => {
       },
     });
   });
+
+  it('saves an expression in the amount as its computed result', async () => {
+    const onClose = vi.fn();
+    const { requests } = renderWithApi(
+      <TransactionForm open onClose={onClose} day="2026-11-15" accountId={1} />,
+      routes,
+    );
+    const user = userEvent.setup();
+    await screen.findByRole('option', { name: 'Food › Groceries' });
+    await user.type(screen.getByLabelText('Amount'), '12.50+8.30');
+    expect(screen.getByText('= 20.8')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(requests.find((r) => r.method === 'POST')).toEqual({
+      method: 'POST',
+      path: '/api/v1/transactions',
+      body: {
+        date: '2026-11-15',
+        description: null,
+        notes: null,
+        splits: [
+          { type: 'account', account_id: 1, amount: -2080 },
+          { type: 'external', amount: -2080, category_id: null },
+        ],
+      },
+    });
+  });
+
+  it('evaluates an expression typed into a split line when saving', async () => {
+    const onClose = vi.fn();
+    const { requests } = renderWithApi(
+      <TransactionForm open onClose={onClose} day="2026-11-15" accountId={1} />,
+      routes,
+    );
+    const user = userEvent.setup();
+    await screen.findByRole('option', { name: 'Food › Groceries' });
+    await user.type(screen.getByLabelText('Amount'), '30');
+    await user.click(screen.getByRole('tab', { name: 'Split' }));
+    // The raw split-line input keeps the expression; the totals and the save
+    // both evaluate it.
+    await user.clear(screen.getByLabelText('Line 2 amount'));
+    await user.type(screen.getByLabelText('Line 2 amount'), '-12.50-17.50');
+    expect(screen.getByText(/✓/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(requests.find((r) => r.method === 'POST')).toEqual({
+      method: 'POST',
+      path: '/api/v1/transactions',
+      body: {
+        date: '2026-11-15',
+        description: null,
+        notes: null,
+        splits: [
+          { type: 'account', account_id: 1, amount: -3000, memo: null },
+          { type: 'external', amount: -3000, category_id: null, memo: null },
+        ],
+      },
+    });
+  });
 });
 
 describe('ImportForm', () => {

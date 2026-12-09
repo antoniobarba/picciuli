@@ -4,6 +4,7 @@
  */
 
 import type { SplitIn, Transaction } from '../api/types';
+import { parseMoneyText } from './calc';
 import { addDays, daysInMonth, isValidDay, makeDay, monthTitle, parts, type Day } from './dates';
 import { InputError, MoneyFormat, parseQuantity } from './money';
 
@@ -52,12 +53,12 @@ export function optionalDate(text: string, today: Day): Day | null {
 }
 
 export function optionalAmount(text: string, money: MoneyFormat): number | null {
-  return text.trim() ? money.parse(text) : null;
+  return text.trim() ? parseMoneyText(text, money) : null;
 }
 
 export function positiveAmount(text: string, money: MoneyFormat): number {
   if (!text.trim()) throw new InputError('an amount is required');
-  const amount = money.parse(text);
+  const amount = parseMoneyText(text, money);
   if (amount <= 0) throw new InputError('enter a positive amount');
   return amount;
 }
@@ -154,7 +155,7 @@ function lineSplit(line: LineDraft, money: MoneyFormat): SplitIn {
   const match = /^([ac]):(\d+)$/.exec(line.target);
   if (!match) throw new InputError('choose an account or category for every split line');
   if (!line.amount.trim()) throw new InputError('every split line needs an amount');
-  const amount = money.parse(line.amount);
+  const amount = parseMoneyText(line.amount, money);
   const id = Number(match[2]);
   const shares = match[1] === 'a' && line.securityId !== null;
   if (amount === 0 && !shares) throw new InputError('split amounts cannot be zero');
