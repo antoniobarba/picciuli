@@ -11,6 +11,8 @@ import { TransactionForm } from '../forms/TransactionForm';
 export interface Editors {
   newTransaction: (options?: { day?: Day; accountId?: number | null }) => void;
   editTransaction: (transaction: Transaction) => void;
+  /** A new transaction (or trade) pre-filled from `transaction`. */
+  duplicateTransaction: (transaction: Transaction) => void;
   /** A new recurring transaction, empty or repeating `from`. */
   newSchedule: (options?: { day?: Day; from?: Transaction }) => void;
   editSchedule: (schedule: Schedule) => void;
@@ -27,7 +29,15 @@ export function useEditors(): Editors {
 }
 
 type EditorState =
-  | { kind: 'transaction'; key: number; day: Day; accountId: number | null; transaction: Transaction | null }
+  | {
+      kind: 'transaction';
+      key: number;
+      day: Day;
+      accountId: number | null;
+      transaction: Transaction | null;
+      /** The transaction a duplicate copies, opened as a new one. */
+      duplicateOf: Transaction | null;
+    }
   | { kind: 'schedule'; key: number; day: Day; schedule: Schedule | null; from: Transaction | null }
   | { kind: 'occurrence'; key: number; schedule: Schedule; date: Day };
 
@@ -41,11 +51,15 @@ export function EditorsProvider({ children }: { children: ReactNode }) {
   };
 
   const newTransaction = useCallback<Editors['newTransaction']>(({ day, accountId = null } = {}) => {
-    setState({ kind: 'transaction', key: nextKey(), day: day ?? todayDay(), accountId, transaction: null });
+    setState({ kind: 'transaction', key: nextKey(), day: day ?? todayDay(), accountId, transaction: null, duplicateOf: null });
   }, []);
 
   const editTransaction = useCallback((transaction: Transaction) => {
-    setState({ kind: 'transaction', key: nextKey(), day: transaction.date, accountId: null, transaction });
+    setState({ kind: 'transaction', key: nextKey(), day: transaction.date, accountId: null, transaction, duplicateOf: null });
+  }, []);
+
+  const duplicateTransaction = useCallback((transaction: Transaction) => {
+    setState({ kind: 'transaction', key: nextKey(), day: todayDay(), accountId: null, transaction: null, duplicateOf: transaction });
   }, []);
 
   const newSchedule = useCallback<Editors['newSchedule']>(({ day, from } = {}) => {
@@ -62,8 +76,8 @@ export function EditorsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ newTransaction, editTransaction, newSchedule, editSchedule, confirmOccurrence }),
-    [newTransaction, editTransaction, newSchedule, editSchedule, confirmOccurrence],
+    () => ({ newTransaction, editTransaction, duplicateTransaction, newSchedule, editSchedule, confirmOccurrence }),
+    [newTransaction, editTransaction, duplicateTransaction, newSchedule, editSchedule, confirmOccurrence],
   );
 
   return (
@@ -87,7 +101,11 @@ function Editor({
   onMakeRecurring: (transaction: Transaction) => void;
 }) {
   const transaction = state.kind === 'transaction' ? state.transaction : null;
-  const trade = useMemo(() => (transaction ? tradeOf(transaction) : null), [transaction]);
+  const duplicateOf = state.kind === 'transaction' ? state.duplicateOf : null;
+  const trade = useMemo(() => {
+    const source = transaction ?? duplicateOf;
+    return source ? tradeOf(source) : null;
+  }, [transaction, duplicateOf]);
   const accounts = useAccounts(true).data;
   if (state.kind === 'schedule') {
     const debt = state.schedule?.debt;
@@ -114,6 +132,9 @@ function Editor({
   if (transaction && trade) {
     return <TradeForm selling={trade.selling} editing={{ transaction, trade }} onClose={onClose} />;
   }
+  if (duplicateOf && trade) {
+    return <TradeForm selling={trade.selling} duplicateOf={{ transaction: duplicateOf, trade }} onClose={onClose} />;
+  }
   return (
     <TransactionForm
       open
@@ -121,6 +142,7 @@ function Editor({
       day={state.day}
       accountId={state.accountId}
       transaction={transaction}
+      prefill={duplicateOf}
       onMakeRecurring={onMakeRecurring}
     />
   );
