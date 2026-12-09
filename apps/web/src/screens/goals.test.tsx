@@ -96,6 +96,17 @@ describe('Goals screen', () => {
     expect(screen.getByText(/These goals claim €100\.00 more than the account holds\./)).toHaveClass('goal-warning');
   });
 
+  it('shows the saved fraction as a progress ring', async () => {
+    renderGoals();
+    const holiday = await screen.findByRole('region', { name: 'Holiday' });
+    const ring = within(holiday).getByRole('progressbar');
+    expect(ring).toHaveAttribute('aria-label', 'Holiday progress toward the target');
+    expect(ring).toHaveAttribute('aria-valuenow', '25');
+    expect(ring).toHaveAttribute('aria-valuemin', '0');
+    expect(ring).toHaveAttribute('aria-valuemax', '100');
+    expect(screen.getByRole('region', { name: 'Car' })).toHaveTextContent('17%');
+  });
+
   it('creates a goal and warns before assigning more than the balance', async () => {
     const user = userEvent.setup();
     const { requests } = renderGoals();

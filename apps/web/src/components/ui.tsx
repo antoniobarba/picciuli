@@ -96,3 +96,56 @@ export function PageHeader({ title, children }: { title: ReactNode; children?: R
     </div>
   );
 }
+
+/**
+ * A small circular progress indicator: a ring filled clockwise by `fraction`
+ * (clamped to 0–1), with an optional label in the middle. The `tone` classes
+ * follow the ProgressBar vocabulary: `near` warns, `over` turns red.
+ */
+export function ProgressRing({
+  fraction,
+  size = 48,
+  tone = 'normal',
+  label,
+  children,
+}: {
+  fraction: number;
+  size?: number;
+  tone?: 'normal' | 'near' | 'over';
+  label?: string;
+  children?: ReactNode;
+}) {
+  const clamped = Math.min(Math.max(fraction, 0), 1);
+  const percent = Math.round(clamped * 100);
+  const stroke = 4;
+  const center = size / 2;
+  const radius = center - stroke / 2;
+  const circumference = 2 * Math.PI * radius;
+  return (
+    <span className={`ring ${tone}`} style={{ width: size, height: size }}>
+      <svg
+        viewBox={`0 0 ${size} ${size}`}
+        role="progressbar"
+        aria-valuenow={percent}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-label={label}
+      >
+        <circle className="ring-track" cx={center} cy={center} r={radius} fill="none" strokeWidth={stroke} />
+        <circle
+          className="ring-fill"
+          cx={center}
+          cy={center}
+          r={radius}
+          fill="none"
+          strokeWidth={stroke}
+          strokeLinecap={clamped > 0 ? 'round' : 'butt'}
+          strokeDasharray={circumference}
+          strokeDashoffset={circumference * (1 - clamped)}
+          transform={`rotate(-90 ${center} ${center})`}
+        />
+      </svg>
+      {children != null ? <span className="ring-label">{children}</span> : null}
+    </span>
+  );
+}

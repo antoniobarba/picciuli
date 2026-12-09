@@ -2666,3 +2666,148 @@ input[type='range'] {
     transition: none !important;
   }
 }
+
+/* Progress ring, mobile goal & debt cards. Additive region of its own: the
+   .progress rules and the .show-sm/.hide-sm convention above stay untouched. */
+
+/* ProgressRing: a small SVG circle filled clockwise by a fraction. */
+
+.ring {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+}
+
+.ring svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.ring-track {
+  stroke: var(--surface-2);
+}
+
+.ring-fill {
+  stroke: var(--accent);
+}
+
+.ring.near .ring-fill {
+  stroke: var(--warning);
+}
+
+.ring.over .ring-fill {
+  stroke: var(--negative);
+}
+
+.goal-card.reached .ring-fill {
+  stroke: var(--positive);
+}
+
+.ring-label {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+
+/* GoalCard: ring beside the saved/target numbers instead of the thin bar. */
+
+.goal-progress-ring {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.9rem;
+}
+
+.goal-key-fact {
+  font-weight: 600;
+}
+
+/* Mobile card lists: hidden on desktop, stacked cards below 760px, where the
+   matching tables carry .hide-sm (Accounts table, payoff-order table). */
+
+.mobile-cards {
+  display: none;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 0;
+}
+
+@media (max-width: 760px) {
+  .mobile-cards {
+    display: flex;
+  }
+}
+
+.account-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  cursor: pointer;
+}
+
+.account-card:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.account-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.account-card-names {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.15rem 0.5rem;
+}
+
+.account-card-balance {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.1rem;
+}
+
+.account-card-progress {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.payoff-cards {
+  padding: 0;
+  list-style: none;
+}
+
+.payoff-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+}
+
+.payoff-card-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.payoff-card-head .strong {
+  flex: 1;
+}
+
+.payoff-card-body {
+  display: grid;
+  gap: 0.25rem;
+}
