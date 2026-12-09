@@ -6,7 +6,7 @@ import type { Account } from '../api/types';
 import { useConfirm, useNotify } from '../components/feedback';
 import { errorMessage } from '../components/forms';
 import { DragHandle, useSortable } from '../components/SortableList';
-import { Amount, Empty, Loading, PageHeader, ProgressBar, RowMenu } from '../components/ui';
+import { Amount, Empty, Loading, PageHeader, ProgressBar, ProgressRing, RowMenu } from '../components/ui';
 import { shortDate, todayDay } from '../lib/dates';
 import { payoffLabel } from '../lib/debts';
 import { ACCOUNT_TYPE_LABELS } from '../lib/format';
@@ -114,7 +114,7 @@ export function Accounts() {
         <Empty>No accounts yet. Create your checking account, your cash, your cards…</Empty>
       ) : (
         <div className="card">
-          <table className="table rows-clickable">
+          <table className="table rows-clickable hide-sm">
             <thead>
               <tr>
                 <th className="handle-cell" aria-label="Reorder" />
@@ -230,6 +230,70 @@ export function Accounts() {
           ) : null}
         </div>
       )}
+      {/* Phones: the table above is hidden below 760px (.hide-sm) and these cards take its place. */}
+      <div className="mobile-cards">
+        {list.map((account) => {
+          const value = balance.get(account.id) ?? 0;
+          const valuation = market.get(account.id);
+          const marketValue = account.type === 'investment' ? valuation?.market_value : undefined;
+          const flow = trend.get(account.id);
+          const target = debtTarget(value, flow?.low_point);
+          const progress = target?.fraction ?? null;
+          const eta = target ? targetEta(value, target.target, flow?.average_flow, today) : null;
+          const debt = payoff.get(account.id);
+          const etaText = debt
+            ? debt.owed === 0
+              ? ''
+              : payoffLabel(debt.payoff)
+            : eta
+              ? etaLabel(eta)
+              : '';
+          const etaTitle = debt
+            ? 'Paid off at the minimum payment, with interest'
+            : eta?.kind === 'never'
+              ? 'Not getting closer at the average monthly flow'
+              : undefined;
+          return (
+            <section
+              key={account.id}
+              className="card account-card"
+              aria-label={account.name}
+              tabIndex={0}
+              onClick={() => navigate(`/accounts/${account.id}`)}
+              onKeyDown={(e) => e.key === 'Enter' && navigate(`/accounts/${account.id}`)}
+            >
+              <div className="account-card-head">
+                <span className="account-card-names">
+                  <span className="strong">{account.name}</span>
+                  <span className="muted small">{ACCOUNT_TYPE_LABELS[account.type]}</span>
+                </span>
+                <span className="account-card-balance">
+                  <Amount value={value} money={money} bold />
+                  {marketValue !== undefined ? (
+                    <span className="muted small">
+                      market <Amount value={marketValue} money={money} />
+                    </span>
+                  ) : null}
+                </span>
+              </div>
+              {progress !== null || etaText ? (
+                <div className="account-card-progress">
+                  {progress !== null ? (
+                    <ProgressRing fraction={progress} size={46} label={`${account.name} progress toward zero`}>
+                      {`${Math.round(progress * 100)}%`}
+                    </ProgressRing>
+                  ) : null}
+                  {etaText ? (
+                    <span className="muted small" title={etaTitle}>
+                      {etaText}
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
+            </section>
+          );
+        })}
+      </div>
       {dialog?.kind === 'edit' ? <AccountForm account={dialog.account} onClose={() => setDialog(null)} /> : null}
       {dialog?.kind === 'close' ? <CloseAccountForm account={dialog.account} onClose={() => setDialog(null)} /> : null}
     </div>

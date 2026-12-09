@@ -169,6 +169,24 @@ describe('Debts screen', () => {
     );
   });
 
+  it('shows the payoff order as cards next to the table', async () => {
+    renderDebts();
+    // Visibility is controlled by CSS (the table hides below 760px, the cards
+    // show there), which jsdom does not apply: both are rendered and asserted.
+    await screen.findByRole('table', { name: 'Payoff order' });
+    const cards = await screen.findByRole('list', { name: 'Payoff order' });
+    const items = within(cards).getAllByRole('listitem');
+    expect(items).toHaveLength(2);
+    expect(items[0]).toHaveTextContent('Visa');
+    expect(items[0]).toHaveTextContent('19.9%');
+    expect(items[0]).toHaveTextContent('€1,000.00');
+    expect(items[0]).toHaveTextContent('Jun 2027');
+    expect(items[1]).toHaveTextContent('Mortgage');
+    expect(items[1]).toHaveTextContent('3%');
+    expect(items[1]).toHaveTextContent('€1,000.00');
+    expect(items[1]).toHaveTextContent('Jun 2028');
+  });
+
   it('leaves out the debts below a rate and remembers it with the one-off payments', async () => {
     const user = userEvent.setup();
     const first = renderDebts();

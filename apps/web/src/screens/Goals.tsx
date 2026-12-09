@@ -5,7 +5,7 @@ import { useAccounts, useApiMutation, useGoalReport, useMoney } from '../api/que
 import type { Goal, GoalAccount, GoalProgress } from '../api/types';
 import { useConfirm, useNotify } from '../components/feedback';
 import { errorMessage } from '../components/forms';
-import { Amount, Empty, Loading, PageHeader, ProgressBar } from '../components/ui';
+import { Amount, Empty, Loading, PageHeader, ProgressRing } from '../components/ui';
 import { GoalForm } from '../forms/GoalForm';
 import { shortDate, todayDay } from '../lib/dates';
 import { canHoldGoals, PRIORITY_LABELS, savedFraction } from '../lib/goals';
@@ -199,20 +199,23 @@ function GoalCard({
         <h3>{goal.name}</h3>
         <span className={`priority-pill ${goal.priority}`}>{PRIORITY_LABELS[goal.priority]}</span>
       </div>
-      <div className="goal-progress">
-        <ProgressBar fraction={fraction} />
+      <div className="goal-progress goal-progress-ring">
+        <ProgressRing fraction={fraction} size={56} label={`${goal.name} progress toward the target`}>
+          {`${Math.round(fraction * 100)}%`}
+        </ProgressRing>
         <span>
           <Amount value={goal.saved_amount} money={money} bold /> of {money.amount(goal.target_amount)}
-          <span className="muted small"> · {Math.round(fraction * 100)}%</span>
         </span>
       </div>
       <dl className="facts">
         <dt>Remaining</dt>
         <dd>{money.amount(progress.remaining)}</dd>
         <dt>Target date</dt>
-        <dd>{goal.target_date ? shortDate(goal.target_date) : 'None'}</dd>
+        <dd className="goal-key-fact">{goal.target_date ? shortDate(goal.target_date) : 'None'}</dd>
         <dt>To save</dt>
-        <dd className={progress.status === 'overdue' ? 'goal-overdue' : undefined}>{monthlyText(progress, money)}</dd>
+        <dd className={`goal-key-fact${progress.status === 'overdue' ? ' goal-overdue' : ''}`}>
+          {monthlyText(progress, money)}
+        </dd>
       </dl>
       <div className="debt-actions">
         <button type="button" className="button small" onClick={onEdit}>

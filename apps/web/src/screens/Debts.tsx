@@ -502,7 +502,7 @@ function PlanResult({
           <dd className="muted small">{money.amount(plan.monthly_budget)} a month</dd>
         </div>
       </dl>
-      <div className="table-scroll">
+      <div className="table-scroll hide-sm">
         <table className="table compact payoff-table" aria-label="Payoff order">
           <thead>
             <tr>
@@ -531,6 +531,31 @@ function PlanResult({
           </tbody>
         </table>
       </div>
+      {/* Phones: the table above is hidden below 760px (.hide-sm) and these cards take its place. */}
+      <ol className="mobile-cards payoff-cards" role="list" aria-label="Payoff order">
+        {plan.debts.map((debt) => {
+          const account = accounts.get(debt.account_id);
+          return (
+            <li className="card payoff-card" key={debt.account_id}>
+              <div className="payoff-card-head">
+                <span className="muted">{debt.order}</span>
+                <span className="strong">{account?.name ?? `#${debt.account_id}`}</span>
+                <span className="muted small">{account?.debt_terms ? `${account.debt_terms.annual_rate}%` : '—'}</span>
+              </div>
+              <div className="payoff-card-body">
+                <span>
+                  <span className="muted small">Owed now </span>
+                  <strong>{money.amount(debt.balance)}</strong>
+                </span>
+                <span>
+                  <span className="muted small">Paid off </span>
+                  <strong>{payoffLabel(debt.payoff)}</strong>
+                </span>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
       <BalanceChart plan={plan} />
     </div>
   );
