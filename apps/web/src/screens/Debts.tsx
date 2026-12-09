@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { useAccounts, useDebtPlan, useDebts, useMoney, useOccurrences, useSchedules } from '../api/queries';
 import type { Account, DebtPlan, DebtPlanIn, DebtStatus, Rollover } from '../api/types';
@@ -28,6 +28,7 @@ import {
 import { ACCOUNT_TYPE_LABELS, byId } from '../lib/format';
 import { InputError, parseDate, positiveAmount } from '../lib/forms';
 import type { MoneyFormat } from '../lib/money';
+import { useDebounced } from '../lib/useDebounced';
 import { useHotkeys } from '../lib/useHotkeys';
 import { useStoredState } from '../lib/useStoredState';
 
@@ -37,15 +38,6 @@ const CARD_DAYS = 45;
 const DEBOUNCE_MS = 300;
 
 type Dialog = { kind: 'terms'; account: Account } | { kind: 'payment'; account: Account | null } | null;
-
-function useDebounced<T>(value: T, delay: number): T {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setDebounced(value), delay);
-    return () => window.clearTimeout(timer);
-  }, [value, delay]);
-  return debounced;
-}
 
 /** Valid lump sums of the drafts; incomplete rows are left out. */
 function lumpSums(drafts: readonly LumpDraft[], money: MoneyFormat, today: Day): DebtPlanIn['lump_sums'] {

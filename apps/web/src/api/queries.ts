@@ -11,6 +11,7 @@ import { useMemo } from 'react';
 import type { Day } from '../lib/dates';
 import { MoneyFormat } from '../lib/money';
 import { applyMove, type Positioned } from '../lib/reorder';
+import { useDebounced } from '../lib/useDebounced';
 import { unwrap, type ApiClient } from './client';
 import { useApi } from './context';
 import type { DebtPlanIn, LatestPrice, Security } from './types';
@@ -154,6 +155,33 @@ export function useTransactions(filter: TransactionFilter, enabled = true) {
     queryFn: () => unwrap(api.GET('/api/v1/transactions', { params: { query: filter } })),
     placeholderData: keepPreviousData,
     enabled,
+  });
+}
+
+/** How many results the palette shows, and how long it waits for typing to stop. */
+const SEARCH_LIMIT = 10;
+const SEARCH_DEBOUNCE_MS = 250;
+
+/**
+ * The most recent transactions matching `text`, for the command palette. Only
+ * runs while `enabled` and the text is not empty, so opening the palette or
+ * typing a plain command never costs a request. Errors stay out of the toasts:
+ * the commands above the results keep working all the same.
+ */
+export function useTransactionSearch(text: string, enabled: boolean) {
+  const api = useApi();
+  const term = useDebounced(text.trim(), SEARCH_DEBOUNCE_MS);
+  return useQuery({
+    queryKey: ['transaction-search', term],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/transactions', {
+          params: { query: { text: term, newest_first: true, limit: SEARCH_LIMIT } },
+        }),
+      ),
+    enabled: enabled && term.length > 0,
+    retry: false,
+    meta: { quiet: true },
   });
 }
 

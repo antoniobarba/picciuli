@@ -118,8 +118,7 @@ months, and entering every expense takes more effort than it should.
    a confirmation before the action.
 2. **Duplicate transaction** in the ⋯ menu, and **Split evenly** in the split
    editor.
-3. **Search in the Overview,** or a global search in the command palette
-   (Ctrl+K) that finds transactions.
+3. (deleted, done)
 4. (deleted, done)
 5. **Quick actions from the home-screen icon** (installed-app shortcuts) for
    "New expense", and a share target for receipt photos.
