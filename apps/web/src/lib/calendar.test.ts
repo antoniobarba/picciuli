@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import type { Period, Transaction } from '../api/types';
-import { choosePeriod, cyclePeriod, dayFlows, monthGrid, shiftMonth, visibleRange } from './calendar';
+import type { AccountSplit, ExternalSplit, Period, Transaction } from '../api/types';
+import {
+  choosePeriod,
+  cyclePeriod,
+  dayFlows,
+  HEAT_LEVELS,
+  heatLevel,
+  monthGrid,
+  shiftMonth,
+  visibleRange,
+} from './calendar';
 import { addDays, daysBetween, longDate, shortDate, weekday } from './dates';
 
 const period = (id: number, start: string, end: string | null = null): Period => ({
@@ -10,14 +19,33 @@ const period = (id: number, start: string, end: string | null = null): Period =>
   end,
 });
 
-const transaction = (date: string, net: number, kind: Transaction['kind']): Transaction => ({
+const transaction = (
+  date: string,
+  net: number,
+  kind: Transaction['kind'],
+  splits: Transaction['splits'] = [],
+): Transaction => ({
   id: Math.random(),
   date,
   description: null,
   notes: null,
-  splits: [],
+  splits,
   kind,
   net_amount: net,
+});
+
+/** An external split: money entering (positive) or leaving (negative) the accounts. */
+const ext = (amount: number, category_id: number | null = null): ExternalSplit => ({
+  type: 'external',
+  amount,
+  category_id,
+});
+
+/** An account split: a change of one account's balance. */
+const acct = (account_id: number, amount: number): AccountSplit => ({
+  type: 'account',
+  account_id,
+  amount,
 });
 
 describe('dates', () => {
@@ -57,8 +85,63 @@ describe('dayFlows', () => {
       transaction('2025-02-03', 2000, 'income'),
       transaction('2025-02-04', 0, 'transfer'),
     ]);
-    expect(flows.get('2025-02-03')).toEqual({ net: 1500, count: 2, transfersOnly: false });
-    expect(flows.get('2025-02-04')).toEqual({ net: 0, count: 1, transfersOnly: true });
+    expect(flows.get('2025-02-03')).toEqual({ net: 1500, spend: 0, count: 2, transfersOnly: false });
+    expect(flows.get('2025-02-04')).toEqual({ net: 0, spend: 0, count: 1, transfersOnly: true });
+  });
+
+  it('sums the negative external splits of the day, income and transfers aside', () => {
+    const flows = dayFlows([
+      // Salary in, then two expenses out on the same day.
+      transaction('2025-02-05', 2000, 'income', [acct(1, 2000), ext(2000, 7)]),
+      transaction('2025-02-05', -50, 'expense', [acct(1, -50), ext(-50, 2)]),
+      transaction('2025-02-05', -30, 'expense', [acct(1, -30), ext(-30, 3)]),
+      // A transfer-only day and an income-only day spend nothing.
+      transaction('2025-02-06', 0, 'transfer', [acct(1, -100), acct(2, 100)]),
+      transaction('2025-02-07', 10, 'income', [acct(1, 10), ext(10, 7)]),
+    ]);
+    expect(flows.get('2025-02-05')?.spend).toBe(80);
+    expect(flows.get('2025-02-05')?.net).toBe(1920);
+    expect(flows.get('2025-02-06')).toEqual({ net: 0, spend: 0, count: 1, transfersOnly: true });
+    expect(flows.get('2025-02-07')?.spend).toBe(0);
+  });
+
+  it('counts only the negative externals of a mixed transaction', () => {
+    // One card purchase split into two expenses, plus a small refund.
+    const flows = dayFlows([
+      transaction('2025-02-08', -90, 'mixed', [acct(1, -90), ext(-60, 2), ext(-40, 3), ext(10, 4)]),
+    ]);
+    expect(flows.get('2025-02-08')).toEqual({ net: -90, spend: 100, count: 1, transfersOnly: false });
+  });
+});
+
+describe('heatLevel', () => {
+  it('shades nothing without spend or without a maximum', () => {
+    expect(heatLevel(0, 100)).toBe(0);
+    expect(heatLevel(50, 0)).toBe(0);
+    expect(heatLevel(0, 0)).toBe(0);
+  });
+
+  it('gives the maximum-spending day the strongest level', () => {
+    expect(heatLevel(4500, 4500)).toBe(HEAT_LEVELS);
+    expect(heatLevel(5000, 4500)).toBe(HEAT_LEVELS);
+  });
+
+  it('splits the range (0, max] into equal steps', () => {
+    // Max 100 → the steps are (0, 20], (20, 40], (40, 60], (60, 80], (80, 100].
+    expect(heatLevel(1, 100)).toBe(1);
+    expect(heatLevel(20, 100)).toBe(1);
+    expect(heatLevel(21, 100)).toBe(2);
+    expect(heatLevel(40, 100)).toBe(2);
+    expect(heatLevel(60, 100)).toBe(3);
+    expect(heatLevel(80, 100)).toBe(4);
+    expect(heatLevel(100, 100)).toBe(5);
+  });
+
+  it('gives tied spends the same level', () => {
+    expect(heatLevel(37, 100)).toBe(heatLevel(37, 100));
+    // Two days tying for the month's maximum are both the strongest.
+    expect(heatLevel(120, 120)).toBe(heatLevel(120, 120));
+    expect(heatLevel(120, 120)).toBe(HEAT_LEVELS);
   });
 });
 

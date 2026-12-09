@@ -1,6 +1,6 @@
 import { useEffect, useRef, type KeyboardEvent, type TouchEvent } from 'react';
 import type { Period } from '../api/types';
-import { covers, monthGrid, type DayFlow } from '../lib/calendar';
+import { covers, heatLevel, monthGrid, type DayFlow } from '../lib/calendar';
 import { addDays, longDate, monthTitle, parts, WEEKDAY_SHORT, type Day } from '../lib/dates';
 import type { MoneyFormat } from '../lib/money';
 
@@ -23,8 +23,9 @@ const STEPS: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -
 
 /**
  * The month calendar of the overview: each day shows its net flow, `↔` marks
- * days with only transfers, `↻` days with a recurring transaction due, and
- * the selected period is drawn as a band.
+ * days with only transfers, `↻` days with a recurring transaction due, the
+ * selected period is drawn as a band, and days are shaded darker the more was
+ * spent on them (see `heatLevel`).
  */
 export function Calendar({
   day,
@@ -40,6 +41,13 @@ export function Calendar({
 }: CalendarProps) {
   const { year, month } = parts(day);
   const grid = monthGrid(year, month);
+  // Heat scale: the largest spend anywhere in the visible grid, including the
+  // outside-month cells that pad it, so every shade is comparable across the
+  // whole month as drawn.
+  const maxSpend = grid.reduce(
+    (max, week) => week.reduce((top, cell) => Math.max(top, flows.get(cell)?.spend ?? 0), max),
+    0,
+  );
   const gridRef = useRef<HTMLDivElement>(null);
   const touch = useRef<{ x: number; y: number } | null>(null);
   const focusSelected = useRef(Boolean(autoFocus));
@@ -123,11 +131,14 @@ export function Calendar({
               if (inPeriod) classes.push('in-period');
               if (inPeriod && cell === period.start) classes.push('period-start');
               if (inPeriod && cell === period.end) classes.push('period-end');
+              const level = heatLevel(flow?.spend ?? 0, maxSpend);
+              if (level > 0) classes.push(`heat-${level}`);
               let label = longDate(cell);
               if (flow) {
                 label += flow.transfersOnly
                   ? `, transfers only`
                   : `, net ${money.amount(flow.net, { plus: true })}, ${flow.count} transaction${flow.count === 1 ? '' : 's'}`;
+                if (flow.spend > 0) label += `, spent ${money.amount(flow.spend)}`;
               }
               const due = scheduled?.has(cell) ?? false;
               if (due) label += ', recurring transaction due';

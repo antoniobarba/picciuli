@@ -70,8 +70,7 @@ months, and entering every expense takes more effort than it should.
    ([Accounts.tsx](apps/web/src/screens/Accounts.tsx)). Mobile users never see
    their goals. Use cards with a progress ring, the target date and the
    amount needed per month.
-4. **Calendar heatmap.** Shade days by how much was spent, and mark upcoming
-   scheduled transactions.
+4. (deleted, done)
 5. **Category icons and colours,** reused in lists, the pie chart and
    budgets. This makes long lists much quicker to scan.
 6. **Theme switch.** Dark mode follows the operating system only; add
