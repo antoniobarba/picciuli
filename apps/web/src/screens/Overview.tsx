@@ -210,6 +210,7 @@ export function Overview() {
                   <RowMenu
                     actions={[
                       { label: 'Edit', onSelect: () => editors.editTransaction(transaction), shortcut: 'e' },
+                      { label: 'Duplicate', onSelect: () => editors.duplicateTransaction(transaction) },
                       transaction.schedule_id == null &&
                         !movesShares(transaction) && {
                           label: 'Make recurring…',

@@ -40,6 +40,8 @@ export interface TransactionFormProps {
   onClose: () => void;
   day: Day;
   transaction?: Transaction | null;
+  /** Pre-fills a new transaction from an existing one; the date starts at `day`. */
+  prefill?: Transaction | null;
   accountId?: number | null;
   /** Record this occurrence of a recurring transaction instead of a new transaction. */
   occurrence?: OccurrenceToConfirm | null;
@@ -187,6 +189,7 @@ export function TransactionForm({
   onClose,
   day,
   transaction,
+  prefill,
   accountId,
   occurrence,
   onMakeRecurring,
@@ -198,16 +201,22 @@ export function TransactionForm({
   const [draft, setDraft] = useState<TransactionDraft>(() => {
     if (occurrence) return draftFromTransaction(templateTransaction(occurrence.schedule, occurrence.date), money);
     if (transaction) return draftFromTransaction(transaction, money);
+    if (prefill) {
+      const copy = draftFromTransaction(prefill, money);
+      copy.date = day;
+      return copy;
+    }
     return emptyDraft(day, accountId ?? null);
   });
   const update = (changes: Partial<TransactionDraft>) => setDraft((current) => ({ ...current, ...changes }));
   const selectedAccount = useSelectedAccount(draft);
 
+  const source = transaction ?? prefill ?? null;
   const used = useMemo(() => {
     const ids = new Set<number>();
-    for (const split of transaction?.splits ?? []) if (split.type === 'account') ids.add(split.account_id);
+    for (const split of source?.splits ?? []) if (split.type === 'account') ids.add(split.account_id);
     return ids;
-  }, [transaction]);
+  }, [source]);
 
   const save = useApiMutation(async (api, current: TransactionDraft) => {
     const body = {

@@ -136,6 +136,7 @@ export function Register() {
                     <RowMenu
                       actions={[
                         { label: 'Edit', onSelect: () => editors.editTransaction(entry.transaction) },
+                        { label: 'Duplicate', onSelect: () => editors.duplicateTransaction(entry.transaction) },
                         { label: 'Delete', onSelect: () => void deleteTransaction(entry.transaction), danger: true },
                       ]}
                     />

@@ -270,18 +270,21 @@ export function TradeForm({
   accountId,
   securityId,
   editing,
+  duplicateOf,
 }: {
   selling: boolean;
   onClose: () => void;
   accountId?: number | null;
   securityId?: number | null;
   editing?: { transaction: Transaction; trade: Trade };
+  /** Pre-fills a new trade from a recorded one; saving posts a new transaction. */
+  duplicateOf?: { transaction: Transaction; trade: Trade };
 }) {
   const api = useApi();
   const money = useMoney();
   const confirm = useConfirm();
   const today = todayDay();
-  const trade = editing?.trade;
+  const trade = editing?.trade ?? duplicateOf?.trade;
   const selling = trade ? trade.selling : sellingProp;
   const accounts = (useAccounts(false).data ?? []).filter((a) => !a.is_closed);
   const investment = accounts.filter((a) => a.type === 'investment');
@@ -299,8 +302,10 @@ export function TradeForm({
   const [category, setCategory] = useState<number>(
     (selling ? trade?.gainCategoryId : trade?.feeCategoryId) ?? NONE_ID,
   );
-  const [description, setDescription] = useState(editing?.transaction.description ?? '');
-  const [notes, setNotes] = useState(editing?.transaction.notes ?? '');
+  const [description, setDescription] = useState(
+    editing?.transaction.description ?? duplicateOf?.transaction.description ?? '',
+  );
+  const [notes, setNotes] = useState(editing?.transaction.notes ?? duplicateOf?.transaction.notes ?? '');
   const transactionId = editing?.transaction.id;
 
   let parsed: { quantity: string; date: string } | null = null;
