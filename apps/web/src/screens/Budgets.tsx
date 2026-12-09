@@ -6,6 +6,7 @@ import { useConfirm, useNotify } from '../components/feedback';
 import { AmountField, errorMessage, FormDialog, SelectField } from '../components/forms';
 import { BudgetTransactions } from '../components/TransactionsModal';
 import { Amount, Empty, Loading, onEnter, PageHeader, ProgressBar, RowMenu } from '../components/ui';
+import { parseMoneyText } from '../lib/calc';
 import { covers } from '../lib/calendar';
 import { todayDay } from '../lib/dates';
 import { byId, categoryLabel, categoryTree, periodRange } from '../lib/format';
@@ -238,7 +239,7 @@ function BudgetForm({
   const save = useApiMutation(async (api) => {
     const category_id = requiredId(categoryId, 'a category');
     if (!amount.trim()) throw new InputError('an amount is required');
-    const value = money.parse(amount);
+    const value = parseMoneyText(amount, money);
     if (line) {
       return unwrap(
         api.PATCH('/api/v1/budgets/{budget_id}', {

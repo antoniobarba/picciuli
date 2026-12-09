@@ -1,5 +1,6 @@
 import { useId, useState, type FormEvent, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
 import { ApiError } from '../api/client';
+import { evaluateExpression } from '../lib/calc';
 import { InputError } from '../lib/money';
 import { Modal } from './Modal';
 
@@ -44,8 +45,33 @@ export function TextField({ label, value, onChange, hint, className, ...rest }: 
 }
 
 /** Amounts can be negative, and phone number pads have no minus key, so this keeps the full keyboard. */
-export function AmountField(props: InputProps) {
-  return <TextField placeholder="0.00" className="amount-field" {...props} />;
+export function AmountField({ hint, onBlur, ...props }: InputProps) {
+  // A text with an operator, such as `12.50+8.30`, is a calculator
+  // expression: offer its result as a hint and replace it on blur. Plain
+  // amounts evaluate to `null` and behave exactly as before.
+  const result = evaluateExpression(props.value);
+  const shown =
+    result === null ? (
+      hint
+    ) : (
+      <>
+        <strong>{`= ${result}`}</strong>
+        {hint ? <> · {hint}</> : null}
+      </>
+    );
+  return (
+    <TextField
+      placeholder="0.00"
+      className="amount-field"
+      {...props}
+      hint={shown}
+      onBlur={(event) => {
+        const evaluated = evaluateExpression(props.value);
+        if (evaluated !== null) props.onChange(evaluated);
+        onBlur?.(event);
+      }}
+    />
+  );
 }
 
 export interface Option<T extends string | number> {

@@ -5,6 +5,7 @@ import type { Account, AccountType, DebtTermsIn } from '../api/types';
 import { DateField } from '../components/DateField';
 import { useConfirm } from '../components/feedback';
 import { AmountField, FormDialog, SelectField, TextField, type Option } from '../components/forms';
+import { parseMoneyText } from '../lib/calc';
 import { todayDay } from '../lib/dates';
 import {
   balanceFromOwed,
@@ -54,7 +55,7 @@ export function AccountForm({ account, onClose }: { account: Account | null; onC
     // The typed amount keeps its meaning: what you have, or what you owe.
     if (isLiability(next) !== liability && opening.trim()) {
       try {
-        setOpening(money.plain(-money.parse(opening)));
+        setOpening(money.plain(-parseMoneyText(opening, money)));
       } catch {
         // Leave text that is not a number for the user to fix.
       }

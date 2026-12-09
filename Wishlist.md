@@ -120,7 +120,7 @@ months, and entering every expense takes more effort than it should.
    editor.
 3. **Search in the Overview,** or a global search in the command palette
    (Ctrl+K) that finds transactions.
-4. **A calculator in amount fields:** typing `12.50+8.30` gives the total.
+4. (deleted, done)
 5. **Quick actions from the home-screen icon** (installed-app shortcuts) for
    "New expense", and a share target for receipt photos.
 6. **Offline entry.** The app opens without a network but can't save
