@@ -1488,6 +1488,53 @@ input[type='range'] {
   display: none;
 }
 
+/* Calendar heatmap (lib/calendar.ts heatLevel): day buttons are shaded by how
+ * much was spent that day, in five steps of the month's maximum. The tint
+ * stays light so day numbers, flow amounts and the ↻/↔ marks stay readable in
+ * both themes. It deliberately replaces the period band on spending days, and
+ * the selected day keeps its accent background (:not(.selected)). */
+.day.heat-1:not(.selected) {
+  background-color: rgb(196 48 43 / 6%);
+}
+
+.day.heat-2:not(.selected) {
+  background-color: rgb(196 48 43 / 12%);
+}
+
+.day.heat-3:not(.selected) {
+  background-color: rgb(196 48 43 / 19%);
+}
+
+.day.heat-4:not(.selected) {
+  background-color: rgb(196 48 43 / 26%);
+}
+
+.day.heat-5:not(.selected) {
+  background-color: rgb(196 48 43 / 34%);
+}
+
+@media (prefers-color-scheme: dark) {
+  .day.heat-1:not(.selected) {
+    background-color: rgb(255 115 105 / 8%);
+  }
+
+  .day.heat-2:not(.selected) {
+    background-color: rgb(255 115 105 / 15%);
+  }
+
+  .day.heat-3:not(.selected) {
+    background-color: rgb(255 115 105 / 23%);
+  }
+
+  .day.heat-4:not(.selected) {
+    background-color: rgb(255 115 105 / 32%);
+  }
+
+  .day.heat-5:not(.selected) {
+    background-color: rgb(255 115 105 / 42%);
+  }
+}
+
 .day-panel .card-header h2 {
   font-size: 1rem;
 }

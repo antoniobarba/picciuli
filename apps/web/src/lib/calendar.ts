@@ -8,6 +8,12 @@ export const WEEKS = 6;
 export interface DayFlow {
   /** Sum of the external splits (income minus expenses). */
   net: number;
+  /**
+   * Money actually spent that day: the sum of the absolute values of the
+   * negative external split amounts. Income, positive external splits
+   * (refunds) and transfers never contribute, so this is always >= 0.
+   */
+  spend: number;
   count: number;
   transfersOnly: boolean;
 }
@@ -38,14 +44,39 @@ export function shiftMonth(day: Day, months: number): Day {
 export function dayFlows(transactions: Iterable<Transaction>): Map<Day, DayFlow> {
   const totals = new Map<Day, DayFlow>();
   for (const transaction of transactions) {
-    const current = totals.get(transaction.date) ?? { net: 0, count: 0, transfersOnly: true };
+    const current = totals.get(transaction.date) ?? { net: 0, spend: 0, count: 0, transfersOnly: true };
+    let spend = current.spend;
+    for (const split of transaction.splits) {
+      if (split.type === 'external' && split.amount < 0) spend -= split.amount;
+    }
     totals.set(transaction.date, {
       net: current.net + transaction.net_amount,
+      spend,
       count: current.count + 1,
       transfersOnly: current.transfersOnly && transaction.kind === 'transfer',
     });
   }
   return totals;
+}
+
+/** Number of heat intensity levels the calendar shades spending into. */
+export const HEAT_LEVELS = 5;
+
+/**
+ * Heat intensity level (1..HEAT_LEVELS) of a day's spend relative to the
+ * month's maximum spend, or 0 when there is nothing to shade.
+ *
+ * Scheme: the range (0, max] is split into HEAT_LEVELS equal steps of the
+ * maximum, and a day lands in the step its spend reaches —
+ * `level = ceil(spend / max * HEAT_LEVELS)`. So the heaviest-spending day of
+ * the month is always the strongest (level HEAT_LEVELS), equal spends always
+ * share a level, and any day with no spend (or an empty month) is left
+ * unshaded at level 0. Spending is an integer in minor units; the ratio is
+ * only used to pick a shade, never to recompute money.
+ */
+export function heatLevel(spend: number, max: number): number {
+  if (spend <= 0 || max <= 0) return 0;
+  return Math.min(HEAT_LEVELS, Math.ceil((spend * HEAT_LEVELS) / max));
 }
 
 /**
