@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
 import { EditorsProvider } from '../app/editors';
+import { addDays, todayDay } from '../lib/dates';
 import { renderWithApi } from '../test/render';
 import { Budgets } from './Budgets';
 import { Categories } from './Categories';
@@ -168,5 +169,55 @@ describe('subcategories', () => {
     await user.click(await screen.findByRole('button', { name: '+ New budget' }));
     const picker = await screen.findByLabelText('Category');
     expect(within(picker).getByRole('option', { name: 'Food › Groceries' })).toBeInTheDocument();
+  });
+});
+
+describe('budget pace', () => {
+  const today = todayDay();
+  // A closed period around today: 31 days, 21 of them elapsed → pace ≈ 68%.
+  const window = { id: 8, name: 'Pace window', start: addDays(today, -20), end: addDays(today, 10) };
+  const paceRoutes = {
+    'GET /api/v1/settings': { currency: '€', minor_digits: 2, currency_code: 'EUR' },
+    'GET /api/v1/accounts': [],
+    'GET /api/v1/categories': [food, groceries, salary],
+    'GET /api/v1/periods': [window],
+    'GET /api/v1/periods/8/budget-report': {
+      period: window,
+      lines: [
+        // 85% spent at ~68% pace: ahead of pace, but not over budget.
+        { budget: { id: 11, category_id: 1, period_id: 8, amount: 100000 }, category: food, actual: -85000, remaining: 15000 },
+        // 30% spent: comfortably on pace.
+        { budget: { id: 12, category_id: 3, period_id: 8, amount: 100000 }, category: salary, actual: -30000, remaining: 70000 },
+      ],
+      total_budget: 200000,
+      total_actual: -115000,
+      total_remaining: 85000,
+    },
+  };
+  const renderPace = () => renderWithApi(<EditorsProvider><Budgets /></EditorsProvider>, paceRoutes);
+
+  it('turns a budget amber with a pace tick when spending runs ahead of the period', async () => {
+    renderPace();
+    const row = (await screen.findByText('Food')).closest('tr')!;
+    expect(row).toHaveTextContent('85%');
+    for (const bar of within(row).getAllByRole('progressbar')) {
+      expect(bar).toHaveClass('near');
+      expect(bar).not.toHaveClass('over');
+      const marker = within(bar).getByTitle('Expected by today: 68%');
+      expect(marker).toHaveClass('pace-marker');
+      expect(marker).toHaveAttribute('aria-hidden', 'true');
+      expect(marker).toHaveStyle({ left: `${(21 / 31) * 100}%` });
+    }
+  });
+
+  it('keeps a budget on pace normal, still showing the tick', async () => {
+    renderPace();
+    const row = (await screen.findByText('Salary')).closest('tr')!;
+    expect(row).toHaveTextContent('30%');
+    for (const bar of within(row).getAllByRole('progressbar')) {
+      expect(bar).not.toHaveClass('near');
+      expect(bar).not.toHaveClass('over');
+      expect(within(bar).getByTitle('Expected by today: 68%')).toBeInTheDocument();
+    }
   });
 });

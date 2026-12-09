@@ -6,6 +6,7 @@ import { useConfirm, useNotify } from '../components/feedback';
 import { AmountField, errorMessage, FormDialog, SelectField } from '../components/forms';
 import { BudgetTransactions } from '../components/TransactionsModal';
 import { Amount, Empty, Loading, onEnter, PageHeader, ProgressBar, RowMenu } from '../components/ui';
+import { budgetTone, periodPace } from '../lib/budgetPace';
 import { parseMoneyText } from '../lib/calc';
 import { covers } from '../lib/calendar';
 import { todayDay } from '../lib/dates';
@@ -30,6 +31,7 @@ export function Budgets() {
     [...ordered].reverse().find((p) => covers(p, today)) ??
     ordered[ordered.length - 1] ??
     null;
+  const pace = current ? periodPace(current.start, current.end, today) : null;
   const report = useBudgetReport(current?.id ?? null);
   const [dialog, setDialog] = useState<
     { kind: 'transactions' | 'edit'; line: BudgetLine | null } | { kind: 'copy' } | null
@@ -142,6 +144,7 @@ export function Budgets() {
                 <tbody>
                   {lines.map((line) => {
                     const used = line.budget.amount ? -line.actual / line.budget.amount : line.actual < 0 ? 1 : 0;
+                    const tone = budgetTone(used, pace, line.remaining < 0);
                     return (
                       <tr
                         key={line.budget.id}
@@ -154,7 +157,7 @@ export function Budgets() {
                         <td>
                           {line.category.name}
                           <span className="show-sm">
-                            <ProgressBar fraction={used} over={line.remaining < 0} />
+                            <ProgressBar fraction={used} tone={tone} pace={pace ?? undefined} />
                           </span>
                         </td>
                         <td className="num">{money.amount(line.budget.amount)}</td>
@@ -166,7 +169,7 @@ export function Budgets() {
                         </td>
                         <td className="hide-sm">
                           <span className="progress-cell">
-                            <ProgressBar fraction={used} over={line.remaining < 0} />
+                            <ProgressBar fraction={used} tone={tone} pace={pace ?? undefined} />
                             <span className="muted small">{Math.round(used * 100)}%</span>
                           </span>
                         </td>

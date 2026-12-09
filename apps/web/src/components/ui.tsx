@@ -32,11 +32,40 @@ export function Amount({
   return <span className={`amount ${tone}${bold ? ' bold' : ''}`}>{money.amount(value, { plus })}</span>;
 }
 
-export function ProgressBar({ fraction, over = false }: { fraction: number; over?: boolean }) {
+export function ProgressBar({
+  fraction,
+  over = false,
+  tone,
+  pace,
+}: {
+  fraction: number;
+  /** Red fill; prefer `tone`, which covers this plus the amber `near`. */
+  over?: boolean;
+  /** Colour state; takes precedence over `over` when given. */
+  tone?: 'normal' | 'near' | 'over';
+  /** Elapsed fraction of the period (0..1); draws an "expected by today" tick. */
+  pace?: number;
+}) {
   const clamped = Math.min(Math.max(fraction, 0), 1);
+  const state = tone ?? (over ? 'over' : 'normal');
+  const marker = pace === undefined ? null : Math.min(Math.max(pace, 0), 1);
   return (
-    <span className={`progress${over ? ' over' : ''}`} role="progressbar" aria-valuenow={Math.round(clamped * 100)} aria-valuemin={0} aria-valuemax={100}>
+    <span
+      className={`progress${state === 'normal' ? '' : ` ${state}`}`}
+      role="progressbar"
+      aria-valuenow={Math.round(clamped * 100)}
+      aria-valuemin={0}
+      aria-valuemax={100}
+    >
       <span style={{ width: `${clamped * 100}%` }} />
+      {marker === null ? null : (
+        <span
+          className="pace-marker"
+          style={{ left: `${marker * 100}%` }}
+          aria-hidden="true"
+          title={`Expected by today: ${Math.round(marker * 100)}%`}
+        />
+      )}
     </span>
   );
 }
