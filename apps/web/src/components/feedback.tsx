@@ -5,14 +5,21 @@ import { Modal } from './Modal';
 
 type ToastKind = 'info' | 'success' | 'warning' | 'error';
 
+/** A button shown inside a toast: it runs `onAction` and dismisses the toast. */
+export interface ToastAction {
+  label: string;
+  onAction: () => void;
+}
+
 interface Toast {
   id: number;
   kind: ToastKind;
   title?: string;
   message: string;
+  action?: ToastAction;
 }
 
-type Notify = (message: string, options?: { title?: string; kind?: ToastKind }) => void;
+type Notify = (message: string, options?: { title?: string; kind?: ToastKind; action?: ToastAction }) => void;
 
 const ToastContext = createContext<Notify>(() => {});
 
@@ -29,10 +36,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const notify = useCallback<Notify>(
-    (message, { title, kind = 'info' } = {}) => {
+    (message, { title, kind = 'info', action } = {}) => {
       const id = next.current++;
-      setToasts((current) => [...current.slice(-3), { id, kind, title, message }]);
-      window.setTimeout(() => dismiss(id), kind === 'error' || kind === 'warning' ? 8000 : 4000);
+      setToasts((current) => [...current.slice(-3), { id, kind, title, message, action }]);
+      // A toast with an action (e.g. Undo) stays on screen a little longer.
+      const lifetime = action || kind === 'error' || kind === 'warning' ? 8000 : 4000;
+      window.setTimeout(() => dismiss(id), lifetime);
     },
     [dismiss],
   );
@@ -41,12 +50,29 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={notify}>
       {children}
       <div className="toasts" role="status" aria-live="polite">
-        {toasts.map((toast) => (
-          <div key={toast.id} className={`toast toast-${toast.kind}`} onClick={() => dismiss(toast.id)}>
-            {toast.title ? <strong>{toast.title}</strong> : null}
-            <span>{toast.message}</span>
-          </div>
-        ))}
+        {toasts.map((toast) => {
+          const { action } = toast;
+          return (
+            <div key={toast.id} className={`toast toast-${toast.kind}`} onClick={() => dismiss(toast.id)}>
+              {toast.title ? <strong>{toast.title}</strong> : null}
+              <span>{toast.message}</span>
+              {action ? (
+                <button
+                  type="button"
+                  className="button small toast-action"
+                  onClick={(event) => {
+                    // The toast itself dismisses on any click; the action runs first.
+                    event.stopPropagation();
+                    action.onAction();
+                    dismiss(toast.id);
+                  }}
+                >
+                  {action.label}
+                </button>
+              ) : null}
+            </div>
+          );
+        })}
       </div>
     </ToastContext.Provider>
   );

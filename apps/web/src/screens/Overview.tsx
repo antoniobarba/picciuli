@@ -1,9 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { unwrap } from '../api/client';
 import {
   useAccounts,
-  useApiMutation,
   useBudgetReport,
   useCategories,
   useMoney,
@@ -12,11 +10,12 @@ import {
   usePeriodSummary,
   useTransactions,
 } from '../api/queries';
+import { useDeleteTransaction } from '../api/undo';
 import type { BudgetReport, Category, Period, PeriodSummary, Transaction } from '../api/types';
 import { useEditors } from '../app/editors';
 import { Calendar } from '../components/Calendar';
 import { DateField } from '../components/DateField';
-import { useConfirm, useNotify } from '../components/feedback';
+import { useNotify } from '../components/feedback';
 import { FormDialog } from '../components/forms';
 import { icons } from '../components/icons';
 import { RecurringPanel } from '../components/RecurringPanel';
@@ -46,7 +45,6 @@ function dayFromParams(value: string | null): Day | null {
 export function Overview() {
   const money = useMoney();
   const editors = useEditors();
-  const confirm = useConfirm();
   const notify = useNotify();
   const today = todayDay();
   const [params, setParams] = useSearchParams();
@@ -81,9 +79,7 @@ export function Overview() {
   const categoryMap = useMemo(() => byId(categories.data), [categories.data]);
   const hasOpenAccounts = (accounts.data ?? []).some((account) => !account.is_closed);
 
-  const remove = useApiMutation((api, id: number) =>
-    unwrap(api.DELETE('/api/v1/transactions/{transaction_id}', { params: { path: { transaction_id: id } } })),
-  );
+  const removeTransaction = useDeleteTransaction();
 
   const selected =
     dayTransactions.find((t) => t.id === selectedId) ?? (dayTransactions.length === 1 ? dayTransactions[0] : undefined);
@@ -96,18 +92,12 @@ export function Overview() {
     editors.newTransaction({ day: on });
   };
 
-  const deleteTransaction = async (transaction: Transaction | undefined) => {
+  const deleteTransaction = (transaction: Transaction | undefined) => {
     if (!transaction) {
       notify('No transaction selected on this day.');
       return;
     }
-    if (await confirm({ title: `Delete “${transactionTitle(transaction)}”?` })) {
-      try {
-        await remove.mutateAsync(transaction.id);
-      } catch (error) {
-        notify(error instanceof Error ? error.message : String(error), { title: 'Cannot do that', kind: 'error' });
-      }
-    }
+    void removeTransaction(transaction);
   };
 
   const cycle = (step: number) => {
