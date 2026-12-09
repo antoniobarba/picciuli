@@ -61,15 +61,8 @@ months, and entering every expense takes more effort than it should.
    can I still spend this month, how are my budgets doing, what bills are
    coming, net worth and its trend, and progress on debts and goals. Consider
    cards above the calendar or a separate dashboard tab.
-2. **Budget progress in colour.** The Budgets screen
-   ([Budgets.tsx](apps/web/src/screens/Budgets.tsx)) shows red only when over
-   budget. Add amber near the limit, and a "pace" marker showing how much
-   should have been spent by today.
-3. **Goal and debt cards.** Goal progress is a thin bar in a wide table, and
-   on phones the Goal, Progress and ETA columns are hidden
-   ([Accounts.tsx](apps/web/src/screens/Accounts.tsx)). Mobile users never see
-   their goals. Use cards with a progress ring, the target date and the
-   amount needed per month.
+2. (deleted, done)
+3. (deleted, done)
 4. (deleted, done)
 5. **Category icons and colours,** reused in lists, the pie chart and
    budgets. This makes long lists much quicker to scan.
@@ -116,8 +109,8 @@ months, and entering every expense takes more effort than it should.
 
 1. **Undo.** After deleting or editing, show "Deleted · Undo" instead of only
    a confirmation before the action.
-2. **Duplicate transaction** in the ⋯ menu, and **Split evenly** in the split
-   editor.
+2. **Split evenly** in the split editor. (The Duplicate-transaction half of
+   this item is done.)
 3. (deleted, done)
 4. (deleted, done)
 5. **Quick actions from the home-screen icon** (installed-app shortcuts) for
