@@ -287,6 +287,31 @@ class TestQueries:
         page = book.transactions.list(newest_first=True, limit=2, offset=2)
         assert self.ids(page) == [t["groceries"].id, t["food"].id]
 
+    def test_amount_range(self, book: Book, data: dict[str, Transaction]) -> None:
+        t = data
+        # The net amounts, in date order: +1000, -10, -20, 0 (transfer), -1.
+        assert self.ids(book.transactions.list(min_amount=0)) == [
+            t["salary"].id,
+            t["transfer"].id,
+        ]
+        assert self.ids(book.transactions.list(max_amount=0)) == [
+            t["food"].id,
+            t["groceries"].id,
+            t["transfer"].id,
+            t["memo"].id,
+        ]
+        # Both bounds are inclusive, on the signed net amount.
+        assert self.ids(book.transactions.list(min_amount=-20, max_amount=-10)) == [
+            t["food"].id,
+            t["groceries"].id,
+        ]
+        assert self.ids(book.transactions.list(min_amount=1)) == [t["salary"].id]
+        assert self.ids(book.transactions.list(max_amount=-2)) == [
+            t["food"].id,
+            t["groceries"].id,
+        ]
+        assert book.transactions.list(min_amount=0, max_amount=0) == [t["transfer"]]
+
     @pytest.mark.parametrize(
         ("kwargs", "message"),
         [
@@ -300,6 +325,8 @@ class TestQueries:
             ({"account_id": "1"}, "account id"),
             ({"category_id": "1"}, "category id"),
             ({"account_id": 2**63}, "account id must be between"),
+            ({"min_amount": "1"}, "min_amount must be an integer"),
+            ({"max_amount": 2**63}, "max_amount cannot exceed"),
         ],
     )
     def test_invalid_filters(

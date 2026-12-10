@@ -1,4 +1,5 @@
 import { useMemo, useState, type KeyboardEvent } from 'react';
+import { useNavigate } from 'react-router';
 import { useAccounts, useCategories, useMoney, useTransactionSearch } from '../api/queries';
 import type { Transaction } from '../api/types';
 import { Modal } from '../components/Modal';
@@ -20,8 +21,12 @@ export interface Command {
   run: () => void;
 }
 
-/** One row of the palette: a command, or a transaction the search found. */
-type Item = { kind: 'command'; command: Command } | { kind: 'transaction'; transaction: Transaction };
+/** One row of the palette: a command, a transaction the search found, or the
+ * way out to the whole transaction list. */
+type Item =
+  | { kind: 'command'; command: Command }
+  | { kind: 'transaction'; transaction: Transaction }
+  | { kind: 'search-all'; query: string };
 
 const NO_RESULTS: Transaction[] = [];
 
@@ -29,6 +34,7 @@ export function CommandPalette({ open, onClose, commands }: { open: boolean; onC
   const [text, setText] = useState('');
   const [index, setIndex] = useState(0);
   const editors = useEditors();
+  const navigate = useNavigate();
   const money = useMoney();
   const accounts = byId(useAccounts(true).data);
   const categories = byId(useCategories().data);
@@ -44,12 +50,17 @@ export function CommandPalette({ open, onClose, commands }: { open: boolean; onC
   const results = searching ? (search.data ?? NO_RESULTS) : NO_RESULTS;
   /** True from the first keystroke until the matching transactions are in. */
   const waiting = searching && search.isPending;
+  // The search is capped at ten: offer the whole list once some are in, or
+  // while they load. A finished search without matches hides it again — the
+  // list would find the same nothing.
+  const showSearchAll = searching && (results.length > 0 || waiting);
   const items = useMemo<Item[]>(
     () => [
       ...matches.map((command): Item => ({ kind: 'command', command })),
       ...results.map((transaction): Item => ({ kind: 'transaction', transaction })),
+      ...(showSearchAll ? [{ kind: 'search-all' as const, query: text.trim() }] : []),
     ],
-    [matches, results],
+    [matches, results, showSearchAll, text],
   );
   /** The row the cursor is on; clamped, as results come and go under it. */
   const selected = Math.min(index, items.length - 1);
@@ -62,7 +73,8 @@ export function CommandPalette({ open, onClose, commands }: { open: boolean; onC
     // Let the palette close before the item opens its own dialog.
     window.setTimeout(() => {
       if (item.kind === 'command') item.command.run();
-      else editors.editTransaction(item.transaction);
+      else if (item.kind === 'transaction') editors.editTransaction(item.transaction);
+      else navigate(`/transactions?q=${encodeURIComponent(item.query)}`);
     }, 0);
   };
 
@@ -138,6 +150,19 @@ export function CommandPalette({ open, onClose, commands }: { open: boolean; onC
               })}
             </>
           )}
+          {showSearchAll ? (
+            <li role="option" aria-selected={items.length - 1 === selected}>
+              <button
+                type="button"
+                className="palette-search-all"
+                onClick={() => run(items[items.length - 1])}
+                onMouseEnter={() => setIndex(items.length - 1)}
+                tabIndex={-1}
+              >
+                Search all transactions for “{text.trim()}”
+              </button>
+            </li>
+          ) : null}
         </ul>
       </div>
     </Modal>

@@ -17,6 +17,7 @@ export type AccountSplitIn = S['AccountSplitIn'];
 export type ExternalSplitIn = S['ExternalSplitIn'];
 export type SplitIn = S['AccountSplitIn'] | S['ExternalSplitIn'];
 export type TransactionCreate = S['TransactionCreate'];
+export type TransactionUpdate = S['TransactionUpdate'];
 export type TransactionKind = S['TransactionKind'];
 export type Period = S['PeriodOut'];
 export type PeriodSummary = S['PeriodSummaryOut'];

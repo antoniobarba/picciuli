@@ -1231,6 +1231,12 @@ input[type='range'] {
   flex: 1;
 }
 
+/* The way past the capped results: the whole list, in its own screen. */
+.palette button.palette-search-all {
+  color: var(--accent);
+  font-weight: 550;
+}
+
 .help .keys {
   display: grid;
   gap: 0.35rem;
@@ -1740,6 +1746,80 @@ input[type='range'] {
 .item-transactions {
   min-height: 0;
   overflow-y: auto;
+  border-top: 1px solid var(--border);
+}
+
+/* Unified transaction list */
+
+.transaction-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem;
+}
+
+.filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+}
+
+.filter-row .field {
+  margin: 0;
+}
+
+.filter-row .filter-search {
+  flex: 1 1 14rem;
+}
+
+/* The bare filter selects carry an aria-label instead of a visible label, so
+   they keep their natural width inside the wrapping row. */
+.filter-row select {
+  width: auto;
+  min-width: 8.5rem;
+  max-width: 15rem;
+}
+
+.filter-row .filter-presets {
+  flex: 1 1 20rem;
+}
+
+.filter-row .filter-sub {
+  min-height: 40px;
+}
+
+.filter-advanced {
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+
+.filter-advanced .field {
+  flex: 1 1 9rem;
+}
+
+.bulk-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  padding: 0.6rem 1rem;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-weight: 550;
+}
+
+.bulk-bar > span {
+  margin-right: auto;
+}
+
+.table .check-cell {
+  width: 1%;
+}
+
+.table-footer {
+  padding: 0.6rem 1rem;
   border-top: 1px solid var(--border);
 }
 

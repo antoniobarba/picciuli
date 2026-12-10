@@ -158,6 +158,31 @@ export function useTransactions(filter: TransactionFilter, enabled = true) {
   });
 }
 
+/** The filters and the paging of the unified transaction list. */
+export interface TransactionQuery extends TransactionFilter {
+  /** Smallest net amount to include, in minor units (inclusive). */
+  min_amount?: number;
+  /** Largest net amount to include, in minor units (inclusive). */
+  max_amount?: number;
+  /** How many transactions the server returns. */
+  limit?: number;
+  /** How many results to skip (for paging). */
+  offset?: number;
+}
+
+/**
+ * One page of the transaction list: filtering and paging happen on the server,
+ * so the key carries every filter and the page.
+ */
+export function useTransactionPage(query: TransactionQuery) {
+  const api = useApi();
+  return useQuery({
+    queryKey: ['transactions', query],
+    queryFn: () => unwrap(api.GET('/api/v1/transactions', { params: { query } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
 /** How many results the palette shows, and how long it waits for typing to stop. */
 const SEARCH_LIMIT = 10;
 const SEARCH_DEBOUNCE_MS = 250;

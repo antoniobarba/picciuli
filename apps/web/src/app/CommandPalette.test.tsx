@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Account, Category, Transaction } from '../api/types';
 import { renderWithApi } from '../test/render';
@@ -47,9 +48,18 @@ const commands: Command[] = [
 
 function renderPalette(found: Transaction[] = transactions) {
   return renderWithApi(
-    <CommandPalette open onClose={onClose} commands={commands} />,
+    <MemoryRouter initialEntries={['/']}>
+      <CommandPalette open onClose={onClose} commands={commands} />
+      <LocationDisplay />
+    </MemoryRouter>,
     { ...routes, 'GET /api/v1/transactions': found },
   );
+}
+
+/** Where the palette sent the user, to check the "search all" navigation. */
+function LocationDisplay() {
+  const location = useLocation();
+  return <div data-testid="location">{`${location.pathname}${location.search}`}</div>;
 }
 
 interface Recorded {
@@ -129,8 +139,8 @@ describe('command palette', () => {
     await screen.findByRole('option', { name: /Weekly groceries/ });
 
     const options = screen.getAllByRole('option');
-    // Two commands match, then both transactions.
-    expect(options).toHaveLength(4);
+    // Two commands match, then both transactions, then the way to the whole list.
+    expect(options).toHaveLength(5);
     expect(options[0]).toHaveTextContent('Go to Overview');
     expect(options[0]).toHaveAttribute('aria-selected', 'true');
 
@@ -147,16 +157,34 @@ describe('command palette', () => {
     await user.keyboard('{ArrowUp}{ArrowUp}');
     expect(options[0]).toHaveAttribute('aria-selected', 'true');
 
-    // Down past the last row, where the cursor stops, then back up onto a transaction.
-    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}');
-    expect(options[3]).toHaveAttribute('aria-selected', 'true');
-    await user.keyboard('{ArrowUp}');
+    // Down past the last row, where the cursor stops on the search-all row,
+    // then back up onto a transaction.
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}');
+    expect(options[4]).toHaveAttribute('aria-selected', 'true');
+    expect(options[4]).toHaveTextContent('Search all transactions');
+    await user.keyboard('{ArrowUp}{ArrowUp}');
     expect(options[2]).toHaveAttribute('aria-selected', 'true');
 
     await user.keyboard('{Enter}');
     await waitFor(() => expect(editTransaction).toHaveBeenCalledWith(groceries));
     expect(runOverview).not.toHaveBeenCalled();
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it('offers to search all transactions for the query and navigates with q', async () => {
+    const user = userEvent.setup();
+    renderPalette();
+    await user.type(screen.getByLabelText('Search commands'), 'groceries');
+
+    const option = await screen.findByRole('option', { name: /Search all transactions for/ });
+    expect(option).toHaveTextContent('Search all transactions for “groceries”');
+    await user.click(within(option).getByRole('button'));
+
+    await waitFor(() =>
+      expect(screen.getByTestId('location')).toHaveTextContent('/transactions?q=groceries'),
+    );
+    expect(onClose).toHaveBeenCalled();
+    expect(editTransaction).not.toHaveBeenCalled();
   });
 
   it('does not search while the query is empty', async () => {

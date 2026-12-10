@@ -88,4 +88,10 @@ export const icons = {
       <circle cx="12" cy="12" r="1.5" />
     </Icon>
   ),
+  transactions: (
+    <Icon>
+      <path d="M4 6h16M4 12h16M4 18h10" />
+      <path d="M4 6h.01M4 12h.01M4 18h.01" />
+    </Icon>
+  ),
 };
