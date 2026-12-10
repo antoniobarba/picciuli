@@ -28,9 +28,9 @@ const savings: Account = {
   position: 2, closed_on: null, is_closed: false,
 };
 const categories: Category[] = [
-  { id: 1, name: 'Food', parent_id: null, symbol: 'FOOD', position: 1 },
-  { id: 2, name: 'Groceries', parent_id: 1, symbol: 'GROC', position: 1 },
-  { id: 3, name: 'Salary', parent_id: null, symbol: 'SAL', position: 2 },
+  { id: 1, name: 'Food', parent_id: null, symbol: 'FOOD', position: 1, color: null },
+  { id: 2, name: 'Groceries', parent_id: 1, symbol: 'GROC', position: 1, color: null },
+  { id: 3, name: 'Salary', parent_id: null, symbol: 'SAL', position: 2, color: null },
 ];
 
 /** 52 purchases newest first, then a salary, a bonus and a January transfer. */
