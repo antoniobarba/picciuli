@@ -6,7 +6,7 @@ import builtins
 import datetime as dt
 from collections.abc import Iterable, Sequence
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from picciuli import _validation as v
@@ -283,6 +283,8 @@ class TransactionService:
         include_subcategories: bool = False,
         uncategorized: bool = False,
         text: str | None = None,
+        min_amount: int | None = None,
+        max_amount: int | None = None,
         newest_first: bool = False,
         limit: int | None = None,
         offset: int = 0,
@@ -301,6 +303,12 @@ class TransactionService:
                 split. Cannot be combined with `category_id`.
             text: Case-insensitive substring of the description, notes or a
                 split memo.
+            min_amount: Only transactions whose net amount — the sum of the
+                external splits, positive when money enters your accounts —
+                is at least this, in minor units. A transfer, which has no
+                external split, nets to zero.
+            max_amount: Only transactions whose net amount is at most this,
+                in minor units.
             newest_first: Sort by descending date instead of ascending.
             limit: Maximum number of results.
             offset: Number of results to skip (for paging).
@@ -314,6 +322,8 @@ class TransactionService:
         start = v.optional_date(start, "start")
         end = v.optional_date(end, "end")
         v.date_range(start, end)
+        min_amount = v.optional_amount(min_amount, "min_amount")
+        max_amount = v.optional_amount(max_amount, "max_amount")
         if category_id is not None and uncategorized:
             raise ValidationError("category_id and uncategorized are exclusive")
         statement = select(TransactionRow)
@@ -354,6 +364,22 @@ class TransactionService:
                     )
                 )
             )
+        if min_amount is not None or max_amount is not None:
+            # The net amount is the sum of the external splits; a transfer,
+            # which has none, nets to zero.
+            net = (
+                select(func.coalesce(func.sum(SplitRow.amount), 0))
+                .where(
+                    SplitRow.transaction_id == TransactionRow.id,
+                    SplitRow.account_id.is_(None),
+                )
+                .correlate(TransactionRow)
+                .scalar_subquery()
+            )
+            if min_amount is not None:
+                statement = statement.where(net >= min_amount)
+            if max_amount is not None:
+                statement = statement.where(net <= max_amount)
         if text is not None:
             if not isinstance(text, str):
                 raise ValidationError("text must be a string")

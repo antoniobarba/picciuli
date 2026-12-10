@@ -135,6 +135,7 @@ export function Shell() {
         hint: screen.key,
         run: () => navigate(screen.to),
       })),
+      { id: '/transactions', label: 'Go to Transactions', run: () => navigate('/transactions') },
       { id: 'settings', label: 'Go to Settings', hint: 's', run: () => navigate('/settings') },
       { id: 'refresh', label: 'Refresh prices', run: () => void live.refresh() },
       { id: 'live', label: live.live ? 'Live prices off' : 'Live prices on', hint: 'l', run: toggleLive },
@@ -253,6 +254,11 @@ export function Shell() {
 
       <Modal open={more} onClose={() => setMore(false)} title="More">
         <ul className="pick-list more-list" onClick={closeMore}>
+          <li>
+            <NavLink to="/transactions">
+              {icons.transactions} Transactions
+            </NavLink>
+          </li>
           <li>
             <NavLink to="/categories">
               {icons.categories} Categories

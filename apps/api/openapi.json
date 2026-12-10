@@ -2552,7 +2552,7 @@
           "transactions"
         ],
         "summary": "List Transactions",
-        "description": "Search transactions. Every filter is optional; date ranges are inclusive.",
+        "description": "Search transactions. Every filter is optional; date ranges are inclusive.\n\n`min_amount` and `max_amount` bound the net amount of a transaction — the\nsum of its external splits, positive when money enters your accounts, the\nsame value the response returns as `net_amount`; a transfer, which has no\nexternal split, nets to zero. Both bounds are inclusive.",
         "operationId": "list_transactions_api_v1_transactions_get",
         "security": [
           {
@@ -2670,6 +2670,46 @@
               "title": "Text"
             },
             "description": "Search in descriptions, notes and memos."
+          },
+          {
+            "name": "min_amount",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 1000000000000000,
+                  "minimum": -1000000000000000
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only transactions with a net amount of at least this, in minor units.",
+              "title": "Min Amount"
+            },
+            "description": "Only transactions with a net amount of at least this, in minor units."
+          },
+          {
+            "name": "max_amount",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 1000000000000000,
+                  "minimum": -1000000000000000
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only transactions with a net amount of at most this, in minor units.",
+              "title": "Max Amount"
+            },
+            "description": "Only transactions with a net amount of at most this, in minor units."
           },
           {
             "name": "newest_first",

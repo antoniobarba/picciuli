@@ -285,3 +285,48 @@ def test_category_filter(alice: TestClient, setup: dict[str, int]) -> None:
         params={"category_id": setup["food"], "include_subcategories": True},
     ).json()
     assert len(found) == 1
+
+
+def test_amount_range_filter(alice: TestClient, setup: dict[str, int]) -> None:
+    post(
+        alice,
+        "/expense",
+        {"date": "2025-01-01", "amount": 100, "account_id": setup["checking"]},
+    )
+    post(
+        alice,
+        "/expense",
+        {"date": "2025-01-02", "amount": 300, "account_id": setup["checking"]},
+    )
+    post(
+        alice,
+        "/income",
+        {"date": "2025-01-03", "amount": 5000, "account_id": setup["checking"]},
+    )
+    post(
+        alice,
+        "/transfer",
+        {
+            "date": "2025-01-04",
+            "amount": 700,
+            "from_account_id": setup["checking"],
+            "to_account_id": setup["savings"],
+        },
+    )
+
+    def search(**params: Any) -> list[int]:
+        response = alice.get(f"{API}/transactions", params=params)
+        assert response.status_code == 200, response.text
+        return [t["net_amount"] for t in response.json()]
+
+    # The net amounts, in date order: -100, -300, +5000, 0 (transfer).
+    assert search() == [-100, -300, 5000, 0]
+    assert search(min_amount=0) == [5000, 0]
+    assert search(max_amount=0) == [-100, -300, 0]
+    # Both bounds are inclusive, on the signed net amount.
+    assert search(min_amount=-300, max_amount=-100) == [-100, -300]
+    assert search(min_amount=1, max_amount=4999) == []
+    assert (
+        alice.get(f"{API}/transactions", params={"min_amount": 10**15 + 1}).status_code
+        == 422
+    )

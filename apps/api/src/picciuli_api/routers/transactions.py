@@ -7,7 +7,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, status
 
-from picciuli.limits import MAX_ID, MAX_NAME_LENGTH
+from picciuli.limits import MAX_AMOUNT, MAX_ID, MAX_NAME_LENGTH
 from picciuli_api.deps import BookDep
 from picciuli_api.schemas.base import Date, PathId, QueryDate, QueryId
 from picciuli_api.schemas.transactions import (
@@ -40,11 +40,37 @@ def list_transactions(
             description="Search in descriptions, notes and memos.",
         ),
     ] = None,
+    min_amount: Annotated[
+        int | None,
+        Query(
+            ge=-MAX_AMOUNT,
+            le=MAX_AMOUNT,
+            description=(
+                "Only transactions with a net amount of at least this, in minor units."
+            ),
+        ),
+    ] = None,
+    max_amount: Annotated[
+        int | None,
+        Query(
+            ge=-MAX_AMOUNT,
+            le=MAX_AMOUNT,
+            description=(
+                "Only transactions with a net amount of at most this, in minor units."
+            ),
+        ),
+    ] = None,
     newest_first: bool = False,
     limit: Annotated[int | None, Query(ge=1, le=MAX_ID)] = None,
     offset: Annotated[int, Query(ge=0, le=MAX_ID)] = 0,
 ) -> list[TransactionOut]:
-    """Search transactions. Every filter is optional; date ranges are inclusive."""
+    """Search transactions. Every filter is optional; date ranges are inclusive.
+
+    `min_amount` and `max_amount` bound the net amount of a transaction — the
+    sum of its external splits, positive when money enters your accounts, the
+    same value the response returns as `net_amount`; a transfer, which has no
+    external split, nets to zero. Both bounds are inclusive.
+    """
     found = book.transactions.list(
         start=start,
         end=end,
@@ -53,6 +79,8 @@ def list_transactions(
         include_subcategories=include_subcategories,
         uncategorized=uncategorized,
         text=text,
+        min_amount=min_amount,
+        max_amount=max_amount,
         newest_first=newest_first,
         limit=limit,
         offset=offset,

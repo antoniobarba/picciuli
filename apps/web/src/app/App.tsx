@@ -16,6 +16,7 @@ import { Shell } from './Shell';
 
 const Accounts = lazy(() => import('../screens/Accounts').then((m) => ({ default: m.Accounts })));
 const Register = lazy(() => import('../screens/Register').then((m) => ({ default: m.Register })));
+const Transactions = lazy(() => import('../screens/Transactions').then((m) => ({ default: m.Transactions })));
 const Categories = lazy(() => import('../screens/Categories').then((m) => ({ default: m.Categories })));
 const Periods = lazy(() => import('../screens/Periods').then((m) => ({ default: m.Periods })));
 const Budgets = lazy(() => import('../screens/Budgets').then((m) => ({ default: m.Budgets })));
@@ -137,6 +138,7 @@ export function Workspace({ api }: { api: ApiClient }) {
                     <Route index element={<Overview />} />
                     <Route path="accounts" element={<Accounts />} />
                     <Route path="accounts/:accountId" element={<Register />} />
+                    <Route path="transactions" element={<Transactions />} />
                     <Route path="categories" element={<Categories />} />
                     <Route path="periods" element={<Periods />} />
                     <Route path="budgets" element={<Budgets />} />

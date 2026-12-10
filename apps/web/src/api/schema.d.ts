@@ -423,6 +423,11 @@ export interface paths {
         /**
          * List Transactions
          * @description Search transactions. Every filter is optional; date ranges are inclusive.
+         *
+         *     `min_amount` and `max_amount` bound the net amount of a transaction — the
+         *     sum of its external splits, positive when money enters your accounts, the
+         *     same value the response returns as `net_amount`; a transfer, which has no
+         *     external split, nets to zero. Both bounds are inclusive.
          */
         get: operations["list_transactions_api_v1_transactions_get"];
         put?: never;
@@ -5367,6 +5372,10 @@ export interface operations {
                 uncategorized?: boolean;
                 /** @description Search in descriptions, notes and memos. */
                 text?: string | null;
+                /** @description Only transactions with a net amount of at least this, in minor units. */
+                min_amount?: number | null;
+                /** @description Only transactions with a net amount of at most this, in minor units. */
+                max_amount?: number | null;
                 newest_first?: boolean;
                 limit?: number | null;
                 offset?: number;
