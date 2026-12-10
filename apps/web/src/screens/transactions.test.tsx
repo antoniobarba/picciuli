@@ -37,7 +37,7 @@ const register = {
 const routes = {
   'GET /api/v1/settings': { currency: 'EUR', minor_digits: 2, currency_code: 'EUR' },
   'GET /api/v1/accounts': [account],
-  'GET /api/v1/categories': [{ id: 1, name: 'Groceries', parent_id: null, symbol: 'FOOD', position: 1 }],
+  'GET /api/v1/categories': [{ id: 1, name: 'Groceries', parent_id: null, symbol: 'FOOD', position: 1, color: null }],
   'GET /api/v1/transactions': transactions,
   'GET /api/v1/accounts/1/register': register,
   'GET /api/v1/accounts/2/register': { ...register, account: { ...account, id: 2, name: 'Savings' } },

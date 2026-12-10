@@ -885,6 +885,71 @@ button {
   min-height: 1em;
 }
 
+/* Category colours: the dot next to a symbol in lists and charts, and the
+   picker (presets, custom colour, none) of the category form. */
+
+.category-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.category-dot {
+  flex: none;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+}
+
+.color-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.color-swatch {
+  position: relative;
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.color-swatch.selected {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.color-swatch.none {
+  background: var(--surface-2);
+}
+
+/* The slash across the "no colour" swatch. */
+.color-swatch.none::after {
+  content: '';
+  position: absolute;
+  left: calc(50% - 0.5px);
+  top: -1px;
+  bottom: -1px;
+  width: 1px;
+  background: var(--muted);
+  transform: rotate(45deg);
+}
+
+.color-custom {
+  width: 2.2rem;
+  min-height: 1.7rem;
+  padding: 0.15rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  cursor: pointer;
+}
+
 input,
 select,
 textarea {

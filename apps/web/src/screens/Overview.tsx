@@ -19,7 +19,7 @@ import { useNotify } from '../components/feedback';
 import { FormDialog } from '../components/forms';
 import { icons } from '../components/icons';
 import { RecurringPanel } from '../components/RecurringPanel';
-import { Amount, Empty, onEnter, RowMenu } from '../components/ui';
+import { Amount, CategoryChip, Empty, onEnter, RowMenu } from '../components/ui';
 import { choosePeriod, cyclePeriod, dayFlows, shiftMonth, visibleRange } from '../lib/calendar';
 import { addDays, isValidDay, longDate, parts, todayDay, type Day } from '../lib/dates';
 import {
@@ -404,7 +404,8 @@ function PeriodPanel({
                         </span>
                         <strong>{item.category.name}</strong>
                       </>
-                    )}
+                    )}{' '}
+                    <CategoryChip category={item.category} />
                   </td>
                   <td className="num">
                     <Amount value={item.total} money={money} />

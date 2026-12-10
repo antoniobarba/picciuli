@@ -6,10 +6,10 @@ import { Categories } from '../screens/Categories';
 
 const routes = {
   'GET /api/v1/categories': [
-    { id: 1, name: 'Food', symbol: 'F', parent_id: null, position: 1 },
-    { id: 2, name: 'Home', symbol: 'H', parent_id: null, position: 2 },
-    { id: 3, name: 'Groceries', symbol: 'G', parent_id: 1, position: 1 },
-    { id: 4, name: 'Restaurants', symbol: 'R', parent_id: 1, position: 2 },
+    { id: 1, name: 'Food', symbol: 'F', parent_id: null, position: 1, color: null },
+    { id: 2, name: 'Home', symbol: 'H', parent_id: null, position: 2, color: null },
+    { id: 3, name: 'Groceries', symbol: 'G', parent_id: 1, position: 1, color: null },
+    { id: 4, name: 'Restaurants', symbol: 'R', parent_id: 1, position: 2, color: null },
   ],
 };
 

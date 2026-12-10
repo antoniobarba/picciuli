@@ -15,6 +15,7 @@ const category = (id: number, name: string, parent_id: number | null, position: 
   parent_id,
   symbol: name.slice(0, 3).toUpperCase(),
   position,
+  color: null,
 });
 const food = category(1, 'Food', null, 1);
 const groceries = category(2, 'Groceries', 1, 1);

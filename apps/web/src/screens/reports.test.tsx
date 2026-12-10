@@ -6,12 +6,19 @@ import { EditorsProvider } from '../app/editors';
 import { renderWithApi } from '../test/render';
 import { Reports } from './Reports';
 
-const category = (id: number, name: string, parent_id: number | null, position: number) => ({
+const category = (
+  id: number,
+  name: string,
+  parent_id: number | null,
+  position: number,
+  color: string | null = null,
+) => ({
   id,
   name,
   parent_id,
   symbol: name.slice(0, 3).toUpperCase(),
   position,
+  color,
 });
 const transaction = (id: number, description: string, splits: unknown[]) => ({
   id,
@@ -289,5 +296,22 @@ describe('reports', () => {
     expect(screen.getByRole('tooltip')).toHaveTextContent('Food-€40.00 (100%)');
     await user.unhover(slice!);
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+  });
+
+  it('colours a slice with the colour of the category, falling back to the palette', async () => {
+    render('/reports?period=7&categories=1,3', {
+      'GET /api/v1/categories': [
+        category(1, 'Food', null, 1, '#123456'),
+        category(2, 'Groceries', 1, 1),
+        category(3, 'Fun', null, 2),
+        category(4, 'Salary', null, 3),
+        category(5, 'Interest', null, 4),
+      ],
+    });
+    const img = await screen.findByRole('img', { name: 'Total of each category' });
+    const [food, fun] = img.querySelectorAll('path');
+    // Food keeps its own colour; plain Fun falls back to the chart palette.
+    expect(food).toHaveAttribute('fill', '#123456');
+    expect(fun).toHaveAttribute('fill', '#e07a2e');
   });
 });

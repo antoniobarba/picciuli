@@ -40,9 +40,9 @@ const routes = {
     account(3, 'Loan', 'loan', 'liability'),
   ],
   'GET /api/v1/categories': [
-    { id: 1, name: 'Food', parent_id: null, symbol: 'FOO', position: 1 },
-    { id: 2, name: 'Fun', parent_id: null, symbol: 'FUN', position: 2 },
-    { id: 3, name: 'Salary', parent_id: null, symbol: 'SAL', position: 3 },
+    { id: 1, name: 'Food', parent_id: null, symbol: 'FOO', position: 1, color: null },
+    { id: 2, name: 'Fun', parent_id: null, symbol: 'FUN', position: 2, color: null },
+    { id: 3, name: 'Salary', parent_id: null, symbol: 'SAL', position: 3, color: null },
   ],
   'GET /api/v1/periods': [{ id: 7, name: 'March', start: '2026-03-01', end: '2026-03-31' }],
   'GET /api/v1/reports/history': [

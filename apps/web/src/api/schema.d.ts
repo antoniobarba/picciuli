@@ -1914,6 +1914,8 @@ export interface components {
             parent_id?: number | null;
             /** Symbol */
             symbol?: string | null;
+            /** Color */
+            color?: string | null;
         };
         /**
          * CategoryOut
@@ -1930,6 +1932,8 @@ export interface components {
             parent_id: number | null;
             /** Position */
             position: number;
+            /** Color */
+            color: string | null;
         };
         /**
          * CategoryTotalOut
@@ -1951,6 +1955,8 @@ export interface components {
             name?: string;
             /** Symbol */
             symbol?: string | null;
+            /** Color */
+            color?: string | null;
             /** Parent Id */
             parent_id?: number | null;
             /** Position */

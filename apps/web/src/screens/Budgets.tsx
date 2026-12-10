@@ -5,7 +5,7 @@ import type { BudgetLine, Period } from '../api/types';
 import { useConfirm, useNotify } from '../components/feedback';
 import { AmountField, errorMessage, FormDialog, SelectField } from '../components/forms';
 import { BudgetTransactions } from '../components/TransactionsModal';
-import { Amount, Empty, Loading, onEnter, PageHeader, ProgressBar, RowMenu } from '../components/ui';
+import { Amount, CategoryChip, Empty, Loading, onEnter, PageHeader, ProgressBar, RowMenu } from '../components/ui';
 import { budgetTone, periodPace } from '../lib/budgetPace';
 import { parseMoneyText } from '../lib/calc';
 import { covers } from '../lib/calendar';
@@ -155,7 +155,7 @@ export function Budgets() {
                         onKeyDown={onEnter(() => setDialog({ kind: 'transactions', line }))}
                       >
                         <td>
-                          {line.category.name}
+                          {line.category.name} <CategoryChip category={line.category} />
                           <span className="show-sm">
                             <ProgressBar fraction={used} tone={tone} pace={pace ?? undefined} />
                           </span>

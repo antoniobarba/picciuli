@@ -30,7 +30,7 @@ const coffee: Transaction = {
 const routes = {
   'GET /api/v1/settings': { currency: '€', minor_digits: 2, currency_code: 'EUR' },
   'GET /api/v1/accounts': [account],
-  'GET /api/v1/categories': [{ id: 3, name: 'Food', symbol: 'F', parent_id: null, position: 1 }],
+  'GET /api/v1/categories': [{ id: 3, name: 'Food', symbol: 'F', parent_id: null, position: 1, color: null }],
   'GET /api/v1/transactions': [coffee],
   'GET /api/v1/accounts/1/register': {
     account,

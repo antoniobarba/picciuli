@@ -31,7 +31,7 @@ def list_categories(
 def create_category(book: BookDep, body: CategoryCreate) -> CategoryOut:
     """Create a category, optionally under a top-level parent."""
     category = book.categories.create(
-        body.name, parent_id=body.parent_id, symbol=body.symbol
+        body.name, parent_id=body.parent_id, symbol=body.symbol, color=body.color
     )
     return CategoryOut.model_validate(category)
 

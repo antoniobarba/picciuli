@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import builtins
+import re
+from typing import Final
 
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
@@ -24,6 +26,8 @@ from picciuli.services import debts
 
 __all__ = ["CategoryService"]
 
+_COLOR: Final = re.compile(r"#[0-9a-fA-F]{6}")
+
 
 def _symbol(value: object, name: str) -> str:
     if value is None:
@@ -41,6 +45,17 @@ def _symbol(value: object, name: str) -> str:
     if not symbol.isprintable():
         raise ValidationError("category symbol must contain only printable characters")
     return symbol
+
+
+def _color(value: object) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValidationError("category color must be a string")
+    color = value.strip().lower()
+    if not _COLOR.fullmatch(color):
+        raise ValidationError("category color must be a hex color like '#a1b2c3'")
+    return color
 
 
 def _ensure_unique_name(
@@ -101,6 +116,7 @@ class CategoryService:
         *,
         parent_id: int | None = None,
         symbol: str | None = None,
+        color: str | None = None,
     ) -> Category:
         """Create a category at the end of its sibling group.
 
@@ -109,6 +125,8 @@ class CategoryService:
             parent_id: Top-level category to nest under, or `None`.
             symbol: Short label of at most 12 characters; by default the
                 upper-cased initials of the name (or its first four letters).
+            color: Display colour as hex `#rrggbb` (stored lower-case), or
+                `None` for no colour.
 
         Raises:
             ValidationError: If an argument is invalid or the parent is itself a
@@ -118,6 +136,7 @@ class CategoryService:
         """
         name = v.name(name, "category name")
         symbol = _symbol(symbol, name)
+        color = _color(color)
         with self._uow.session() as session:
             _ensure_unique_name(session, name)
             parent = (
@@ -131,7 +150,11 @@ class CategoryService:
                 )
             )
             row = CategoryRow(
-                name=name, symbol=symbol, parent_id=parent, position=(last or 0) + 1
+                name=name,
+                symbol=symbol,
+                parent_id=parent,
+                position=(last or 0) + 1,
+                color=color,
             )
             session.add(row)
             session.flush()
@@ -174,10 +197,11 @@ class CategoryService:
         *,
         name: str | Unset = UNSET,
         symbol: str | None | Unset = UNSET,
+        color: str | None | Unset = UNSET,
         parent_id: int | None | Unset = UNSET,
         position: int | Unset = UNSET,
     ) -> Category:
-        """Rename, re-symbol, move or reorder a category.
+        """Rename, re-symbol, recolour, move or reorder a category.
 
         Arguments left `UNSET` are not modified.
 
@@ -185,6 +209,8 @@ class CategoryService:
             category_id: Category to change.
             name: New unique name.
             symbol: New symbol; `None` derives it from the (new) name.
+            color: New display colour as hex `#rrggbb` (stored lower-case);
+                `None` removes the colour.
             parent_id: New parent, or `None` to make it top-level. A category
                 with subcategories cannot become a subcategory.
             position: New 1-based position in the (new) sibling group. When the
@@ -204,6 +230,8 @@ class CategoryService:
                 row.name = new_name
             if not isinstance(symbol, Unset):
                 row.symbol = _symbol(symbol, row.name)
+            if not isinstance(color, Unset):
+                row.color = _color(color)
             new_parent = row.parent_id
             if not isinstance(parent_id, Unset) and parent_id is not None:
                 new_parent = _valid_parent(session, parent_id, row.id)

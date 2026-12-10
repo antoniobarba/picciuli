@@ -47,6 +47,26 @@ class TestCreate:
         with pytest.raises(ValidationError, match=message):
             book.categories.create("X", symbol=symbol)  # type: ignore[arg-type]
 
+    def test_colors(self, book: Book) -> None:
+        assert book.categories.create("Food", color="#A1B2C3").color == "#a1b2c3"
+        assert book.categories.create("Home").color is None
+        assert book.categories.create("Fun", color=" #0f7b63 ").color == "#0f7b63"
+
+    @pytest.mark.parametrize(
+        ("color", "message"),
+        [
+            ("red", "hex"),
+            ("#abc", "hex"),
+            ("#1234567", "hex"),
+            ("123456", "hex"),
+            ("#gggggg", "hex"),
+            (1, "string"),
+        ],
+    )
+    def test_invalid_color(self, book: Book, color: object, message: str) -> None:
+        with pytest.raises(ValidationError, match=message):
+            book.categories.create("X", color=color)  # type: ignore[arg-type]
+
     def test_tree_order(self, book: Book, food: Category, home: Category) -> None:
         book.categories.create("Groceries", parent_id=food.id)
         book.categories.create("Rent", parent_id=home.id)
@@ -85,6 +105,14 @@ class TestUpdate:
         assert (renamed.name, renamed.symbol) == ("Meals", "FOOD")
         assert book.categories.update(food.id, symbol=None).symbol == "MEAL"
         assert book.categories.update(food.id, symbol="M").symbol == "M"
+
+    def test_color(self, book: Book, food: Category) -> None:
+        assert food.color is None
+        assert book.categories.update(food.id, color="#FF0000").color == "#ff0000"
+        assert book.categories.get(food.id).color == "#ff0000"
+        assert book.categories.update(food.id, color=None).color is None
+        with pytest.raises(ValidationError, match="hex"):
+            book.categories.update(food.id, color="scarlet")
 
     def test_duplicate_name(self, book: Book, food: Category, home: Category) -> None:
         with pytest.raises(ConflictError):
