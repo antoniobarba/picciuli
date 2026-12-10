@@ -64,8 +64,7 @@ months, and entering every expense takes more effort than it should.
 2. (deleted, done)
 3. (deleted, done)
 4. (deleted, done)
-5. **Category icons and colours,** reused in lists, the pie chart and
-   budgets. This makes long lists much quicker to scan.
+5. (deleted, done)
 6. **Theme switch.** Dark mode follows the operating system only; add
    Light / Dark / System in Settings.
 7. **Better empty states.** Many empty screens show only one line of text; a
@@ -99,16 +98,12 @@ months, and entering every expense takes more effort than it should.
    "More". For tracking expenses, Budgets plus a central large "+" button
    probably matter more than Investments in the bottom bar. Consider letting
    users choose the tabs.
-5. **One transaction list.** Transactions appear in the Overview (one day
-   only, no search), the Register, and the category/period/budget dialogs,
-   but there's no single "All transactions" screen with filters for date,
-   account, category, amount and text, plus multi-select for bulk
-   recategorize or delete.
+5. (deleted, done)
 
 ## Quality-of-life improvements
 
-1. **Undo.** After deleting or editing, show "Deleted · Undo" instead of only
-   a confirmation before the action.
+1. **Undo for edits.** (Deleting is done: "Deleted · Undo" toast. Editing
+   still confirms only on destructive actions.)
 2. **Split evenly** in the split editor. (The Duplicate-transaction half of
    this item is done.)
 3. (deleted, done)
