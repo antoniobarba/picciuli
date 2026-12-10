@@ -72,6 +72,7 @@ describe('Overview', () => {
       symbol: name.slice(0, 2),
       parent_id,
       position: id,
+      color: null,
     });
     const total = (c: ReturnType<typeof category>, value: number) => ({ category: c, amount: value, total: value });
     renderOverview({
@@ -122,6 +123,7 @@ describe('Overview', () => {
       symbol: name.slice(0, 2),
       parent_id,
       position: id,
+      color: null,
     });
     const food = category(1, 'Food', null);
     const groceries = category(2, 'Groceries', 1);
@@ -167,6 +169,7 @@ describe('Overview', () => {
       symbol: name.slice(0, 2),
       parent_id,
       position: id,
+      color: null,
     });
     const home = category(1, 'Home', null);
     const utilities = category(2, 'Utilities', 1);

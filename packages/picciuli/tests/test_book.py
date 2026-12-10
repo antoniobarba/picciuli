@@ -387,11 +387,12 @@ def test_version_3_is_upgraded_to_version_4_without_losing_data(
     assert after["accounts"] == _without_goal(before["accounts"])
     assert dict(after["meta"]) == {  # type: ignore[arg-type]
         **dict(before["meta"]),  # type: ignore[arg-type]
-        "schema_version": "8",
+        "schema_version": "9",
         "period_start_day": "",
         "period_weekend_shift": "1",
     }
-    for table in set(before) - {"meta", "transactions", "accounts"}:
+    assert after["categories"] == [(*row, None) for row in before["categories"]]
+    for table in set(before) - {"meta", "transactions", "accounts", "categories"}:
         assert after[table] == before[table], table
 
     fresh = file_engine(tmp_path / "fresh.db")
@@ -492,9 +493,10 @@ def test_version_4_is_upgraded_to_version_5_without_losing_data(
     assert after["accounts"] == _without_goal(before["accounts"])
     assert dict(after["meta"]) == {  # type: ignore[arg-type]
         **dict(before["meta"]),  # type: ignore[arg-type]
-        "schema_version": "8",
+        "schema_version": "9",
     }
-    for table in set(before) - {"meta", "accounts"}:
+    assert after["categories"] == [(*row, None) for row in before["categories"]]
+    for table in set(before) - {"meta", "accounts", "categories"}:
         assert after[table] == before[table], table
 
     fresh = file_engine(tmp_path / "fresh.db")
@@ -552,7 +554,8 @@ def test_version_5_is_upgraded_through_every_step_without_losing_data(
     Book.open(path).close()
 
     # 5 -> 6 adds `debt_charges`; 6 -> 7 converts goals; 7 -> 8 adds the
-    # optional full-payment amount to card terms.
+    # optional full-payment amount to card terms; 8 -> 9 adds the category
+    # colour.
     after = _rows(path)
     assert set(after) == set(before) | {"debt_charges", "savings_goals"}
     assert after["debt_charges"] == []
@@ -560,9 +563,10 @@ def test_version_5_is_upgraded_through_every_step_without_losing_data(
         (1, 1, "Checking", 250000, 250000, None, "normal")
     ]
     assert after["accounts"] == _without_goal(before["accounts"])
-    assert ("schema_version", "8") in after["meta"]
+    assert ("schema_version", "9") in after["meta"]
     assert after["debt_terms"] == [(*row, None) for row in before["debt_terms"]]
-    for table in set(before) - {"meta", "accounts", "debt_terms"}:
+    assert after["categories"] == [(*row, None) for row in before["categories"]]
+    for table in set(before) - {"meta", "accounts", "debt_terms", "categories"}:
         assert after[table] == before[table], table
     # One backup of the file as it was before the first step.
     assert [p.name for p in tmp_path.glob("*.bak")] == ["v5.db.schema-v5.bak"]
@@ -661,8 +665,9 @@ def test_version_6_is_upgraded_to_savings_goals_after_a_backup(
     assert {g.priority for g in goals} == {GoalPriority.NORMAL}
     after = _rows(path)
     assert after["accounts"] == _without_goal(before["accounts"])
-    assert ("schema_version", "8") in after["meta"]
-    for table in set(before) - {"meta", "accounts"}:
+    assert ("schema_version", "9") in after["meta"]
+    assert after["categories"] == [(*row, None) for row in before["categories"]]
+    for table in set(before) - {"meta", "accounts", "categories"}:
         assert after[table] == before[table], table
 
     # The backup keeps the file exactly as it was, unsupported goals included.
@@ -686,6 +691,82 @@ def test_version_6_is_upgraded_to_savings_goals_after_a_backup(
     assert sorted(p.name for p in tmp_path.glob("*.bak")) == ["v6.db.schema-v6.bak"]
     with Book.in_memory() as copy:
         assert copy.import_file(path).goals == 5
+
+
+# The categories table as schema version 8 had it: no step between version 6
+# and version 9 touched it, so this is the version 6 table (see schema_v6.py).
+# Rebuilding it is how a test file gets back to the version 8 state: version 9
+# only adds the nullable `color` column.
+_V8_CATEGORIES = """
+CREATE TABLE categories_v8 (
+\tid INTEGER NOT NULL,
+\tname VARCHAR COLLATE "NOCASE" NOT NULL,
+\tsymbol VARCHAR(12) NOT NULL,
+\tparent_id INTEGER,
+\tposition INTEGER NOT NULL,
+\tPRIMARY KEY (id),
+\tCONSTRAINT ck_category_symbol CHECK (length(symbol) BETWEEN 1 AND 12),
+\tCONSTRAINT ck_category_parent CHECK (parent_id IS NULL OR parent_id != id),
+\tCONSTRAINT ck_category_position CHECK (position >= 1),
+\tUNIQUE (name),
+\tFOREIGN KEY(parent_id) REFERENCES categories (id) ON DELETE RESTRICT
+);
+INSERT INTO categories_v8 (id, name, symbol, parent_id, position)
+\tSELECT id, name, symbol, parent_id, position FROM categories;
+DROP TABLE categories;
+ALTER TABLE categories_v8 RENAME TO categories;
+"""
+
+
+def test_version_8_is_upgraded_to_version_9_without_losing_data(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "v8.db"
+    with Book.open(path) as book:
+        checking = book.accounts.create("Checking", AccountType.CHECKING)
+        food = book.categories.create("Food")
+        book.categories.create("Groceries", parent_id=food.id)
+        book.transactions.record_expense(
+            d(2), 500, account_id=checking.id, category_id=food.id
+        )
+    with closing(sqlite3.connect(path)) as connection, connection:
+        connection.execute("PRAGMA foreign_keys=OFF")
+        connection.executescript(_V8_CATEGORIES)
+        connection.execute("PRAGMA foreign_keys=ON")
+        connection.execute("UPDATE meta SET value = '8' WHERE key = 'schema_version'")
+        assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
+    before = _rows(path)
+
+    Book.open(path).close()
+
+    after = _rows(path)
+    assert after["categories"] == [(*row, None) for row in before["categories"]]
+    assert dict(after["meta"]) == {  # type: ignore[arg-type]
+        **dict(before["meta"]),  # type: ignore[arg-type]
+        "schema_version": "9",
+    }
+    for table in set(before) - {"meta", "categories"}:
+        assert after[table] == before[table], table
+
+    fresh = file_engine(tmp_path / "fresh.db")
+    prepare_schema(fresh)
+    upgraded = file_engine(path)
+    try:
+        assert _structure(upgraded) == _structure(fresh)
+    finally:
+        fresh.dispose()
+        upgraded.dispose()
+
+    with Book.open(path) as book:
+        (food, groceries) = book.categories.list()
+        assert (food.color, groceries.color) == (None, None)
+        assert book.categories.update(food.id, color="#ff0000").color == "#ff0000"
+        assert book.accounts.balance(checking.id) == -500
+    # The upgraded file has exactly the current schema: it can be imported.
+    with Book.in_memory() as copy:
+        summary = copy.import_file(path)
+        assert summary.categories == 2
+        assert [c.color for c in copy.categories.list()] == [None, None]
 
 
 def test_backup_includes_committed_wal_content(tmp_path: Path) -> None:

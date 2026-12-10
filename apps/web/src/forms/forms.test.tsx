@@ -30,8 +30,8 @@ const routes = {
   'GET /api/v1/settings': settings,
   'GET /api/v1/accounts': [account(1, 'Checking'), account(2, 'Savings')],
   'GET /api/v1/categories': [
-    { id: 3, name: 'Food', symbol: 'F', parent_id: null, position: 1 },
-    { id: 4, name: 'Groceries', symbol: 'G', parent_id: 3, position: 1 },
+    { id: 3, name: 'Food', symbol: 'F', parent_id: null, position: 1, color: null },
+    { id: 4, name: 'Groceries', symbol: 'G', parent_id: 3, position: 1, color: null },
   ],
   'GET /api/v1/securities': [],
 };

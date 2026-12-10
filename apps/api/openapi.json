@@ -11025,6 +11025,21 @@
               }
             ],
             "title": "Symbol"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^#[0-9a-fA-F]{6}$",
+                "examples": [
+                  "#a1b2c3"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
           }
         },
         "additionalProperties": false,
@@ -11063,6 +11078,17 @@
           "position": {
             "type": "integer",
             "title": "Position"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
           }
         },
         "type": "object",
@@ -11071,7 +11097,8 @@
           "name",
           "symbol",
           "parent_id",
-          "position"
+          "position",
+          "color"
         ],
         "title": "CategoryOut",
         "description": "A label for external cash flows, in a two-level tree."
@@ -11119,6 +11146,21 @@
               }
             ],
             "title": "Symbol"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^#[0-9a-fA-F]{6}$",
+                "examples": [
+                  "#a1b2c3"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
           },
           "parent_id": {
             "anyOf": [

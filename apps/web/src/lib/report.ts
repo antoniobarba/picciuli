@@ -19,6 +19,18 @@ export const CHART_COLORS = [
   '#7a6a58',
 ];
 
+/** Colours suggested for a category, offered as swatches in its form. */
+export const CATEGORY_COLORS = [
+  '#0f7b63',
+  '#e07a2e',
+  '#3b6fd8',
+  '#c4302b',
+  '#8e5bd0',
+  '#d4a514',
+  '#1fa3b5',
+  '#d0569a',
+];
+
 /**
  * Where a flow goes: `category:<id>` for a category, `account:<id>` for a
  * transfer with an account outside the reported ones, `uncategorized` for an

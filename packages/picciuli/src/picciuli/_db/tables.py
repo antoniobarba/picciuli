@@ -188,6 +188,7 @@ class CategoryRow(Base):
             "parent_id IS NULL OR parent_id != id", name="ck_category_parent"
         ),
         CheckConstraint("position >= 1", name="ck_category_position"),
+        CheckConstraint("color IS NULL OR length(color) = 7", name="ck_category_color"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -197,6 +198,9 @@ class CategoryRow(Base):
         ForeignKey("categories.id", ondelete="RESTRICT")
     )
     position: Mapped[int] = mapped_column(Integer)
+    # Added by schema version 9 with ALTER TABLE, so it must stay the last
+    # column. It is a display colour, `#rrggbb` in lower case, or NULL.
+    color: Mapped[str | None] = mapped_column(String(7))
 
 
 class PeriodRow(Base):

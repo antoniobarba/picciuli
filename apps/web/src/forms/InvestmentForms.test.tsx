@@ -70,7 +70,7 @@ describe('editing a trade', () => {
       {
         'GET /api/v1/settings': { currency: '€', minor_digits: 2, currency_code: 'EUR' },
         'GET /api/v1/accounts': [account(1, 'Checking', 'checking'), account(2, 'Broker', 'investment')],
-        'GET /api/v1/categories': [{ id: 3, name: 'Fees', symbol: 'F', parent_id: null, position: 1 }],
+        'GET /api/v1/categories': [{ id: 3, name: 'Fees', symbol: 'F', parent_id: null, position: 1, color: null }],
         'GET /api/v1/securities': [{ id: 5, name: 'All-World', symbol: 'VWCE.DE', isin: null, currency: 'EUR', kind: 'etf', notes: null }],
       },
     );
@@ -132,8 +132,8 @@ describe('duplicating a trade', () => {
     'GET /api/v1/settings': { currency: '€', minor_digits: 2, currency_code: 'EUR' },
     'GET /api/v1/accounts': [account(1, 'Checking', 'checking'), account(2, 'Broker', 'investment')],
     'GET /api/v1/categories': [
-      { id: 3, name: 'Fees', symbol: 'F', parent_id: null, position: 1 },
-      { id: 4, name: 'Gains', symbol: 'G', parent_id: null, position: 2 },
+      { id: 3, name: 'Fees', symbol: 'F', parent_id: null, position: 1, color: null },
+      { id: 4, name: 'Gains', symbol: 'G', parent_id: null, position: 2, color: null },
     ],
     'GET /api/v1/securities': [
       { id: 5, name: 'All-World', symbol: 'VWCE.DE', isin: null, currency: 'EUR', kind: 'etf', notes: null },

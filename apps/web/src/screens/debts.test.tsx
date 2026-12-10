@@ -85,8 +85,8 @@ const routes = {
   'GET /api/v1/settings': { currency: '€', minor_digits: 2, currency_code: 'EUR' },
   'GET /api/v1/accounts': [checking, visa, mortgage],
   'GET /api/v1/categories': [
-    { id: 5, name: 'Interest', symbol: 'INT', parent_id: null, position: 1 },
-    { id: 6, name: 'Insurance', symbol: 'INS', parent_id: null, position: 2 },
+    { id: 5, name: 'Interest', symbol: 'INT', parent_id: null, position: 1, color: null },
+    { id: 6, name: 'Insurance', symbol: 'INS', parent_id: null, position: 2, color: null },
   ],
   'GET /api/v1/securities': [],
   'GET /api/v1/schedules': [],

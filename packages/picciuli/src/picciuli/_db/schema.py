@@ -30,7 +30,7 @@ from picciuli.errors import SchemaVersionError
 
 from .tables import Base, MetaRow
 
-SCHEMA_VERSION: Final = 8
+SCHEMA_VERSION: Final = 9
 """Version of the schema created by this library release."""
 
 MigrationStep = Callable[[Connection], None]
@@ -528,6 +528,16 @@ def _upgrade_7_to_8(connection: Connection) -> None:
     )
 
 
+# Schema version 9 adds an optional display colour to categories: a hex
+# `#rrggbb` string, or nothing. Existing categories simply have no colour.
+def _upgrade_8_to_9(connection: Connection) -> None:
+    connection.exec_driver_sql(
+        "ALTER TABLE categories ADD COLUMN color VARCHAR(7) "
+        "CONSTRAINT ck_category_color "
+        "CHECK (color IS NULL OR length(color) = 7)"
+    )
+
+
 MIGRATIONS: Final[Mapping[int, MigrationStep]] = {
     1: _upgrade_1_to_2,
     2: _upgrade_2_to_3,
@@ -536,6 +546,7 @@ MIGRATIONS: Final[Mapping[int, MigrationStep]] = {
     5: _upgrade_5_to_6,
     6: _upgrade_6_to_7,
     7: _upgrade_7_to_8,
+    8: _upgrade_8_to_9,
 }
 """Upgrade steps keyed by the version they upgrade *from* (step `n` -> `n + 1`).
 

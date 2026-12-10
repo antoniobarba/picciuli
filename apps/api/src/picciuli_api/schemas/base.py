@@ -34,6 +34,7 @@ __all__ = [
     "DECIMAL_LIMIT",
     "MAX_LIST_LENGTH",
     "Amount",
+    "CategoryColor",
     "CategorySymbol",
     "CurrencyCode",
     "Date",
@@ -173,6 +174,10 @@ Symbol = Annotated[str, Field(max_length=MAX_SYMBOL_LENGTH)]
 CategorySymbol = Annotated[
     str, Field(min_length=1, max_length=MAX_CATEGORY_SYMBOL_LENGTH)
 ]
+CategoryColor = Annotated[
+    str, Field(pattern=r"^#[0-9a-fA-F]{6}$", examples=["#a1b2c3"])
+]
+"""A colour: `#` followed by six hexadecimal digits."""
 CurrencyCode = Annotated[str, Field(pattern=r"^[A-Za-z]{3}$", examples=["EUR"])]
 
 _DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")

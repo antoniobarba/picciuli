@@ -218,7 +218,13 @@ function CashFlow() {
   const totals = useMemo(() => bucketTotals(paged.matches, chosen), [paged.matches, chosen]);
   const total = totals.reduce((sum, t) => sum + t.total, 0);
   const slices = pieSlices(totals);
-  const colorOf = (bucket: Bucket) => COLORS[chosen.indexOf(bucket) % COLORS.length]!;
+  // A category keeps its own colour when it has one; everything else (and
+  // categories left plain) falls back to the chart palette, in chosen order.
+  const colorOf = (bucket: Bucket) => {
+    const palette = COLORS[chosen.indexOf(bucket) % COLORS.length]!;
+    const { kind, id } = parseBucket(bucket);
+    return (kind === 'category' ? categoryMap.get(id)?.color : null) ?? palette;
+  };
   const labelOf = (bucket: Bucket) => {
     const { kind, id } = parseBucket(bucket);
     if (kind === 'uncategorized') return 'Uncategorized';

@@ -13,7 +13,7 @@ const account: Account = {
   opening_balance: 10000, opening_date: null, notes: null,
   position: 1, closed_on: null, is_closed: false,
 };
-const categories: Category[] = [{ id: 1, name: 'Groceries', parent_id: null, symbol: 'FOOD', position: 1 }];
+const categories: Category[] = [{ id: 1, name: 'Groceries', parent_id: null, symbol: 'FOOD', position: 1, color: null }];
 const groceries: Transaction = {
   id: 11, date: '2026-03-10', description: 'Weekly groceries', notes: null, kind: 'expense', net_amount: -4520,
   splits: [

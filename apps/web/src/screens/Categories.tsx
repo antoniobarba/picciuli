@@ -4,12 +4,13 @@ import { useApi } from '../api/context';
 import { useApiMutation, useCategories, useOptimisticMove } from '../api/queries';
 import type { Category } from '../api/types';
 import { useNotify } from '../components/feedback';
-import { errorMessage, FormDialog, SelectField, TextField } from '../components/forms';
+import { errorMessage, Field, FormDialog, SelectField, TextField } from '../components/forms';
 import { DragHandle, useSortable } from '../components/SortableList';
 import { CategoryTransactions } from '../components/TransactionsModal';
-import { Empty, Loading, onEnter, PageHeader, RowMenu } from '../components/ui';
+import { CategoryChip, Empty, Loading, onEnter, PageHeader, RowMenu } from '../components/ui';
 import { byId, categoryLabel, categoryTree } from '../lib/format';
 import { NONE_ID, optionalText } from '../lib/forms';
+import { CATEGORY_COLORS } from '../lib/report';
 import { useHotkeys } from '../lib/useHotkeys';
 
 type Dialog =
@@ -156,7 +157,9 @@ export function Categories() {
                         </>
                       )}
                     </td>
-                    <td className="muted">{category.symbol}</td>
+                    <td className="muted">
+                      <CategoryChip category={category} />
+                    </td>
                     <td className="actions" onClick={(e) => e.stopPropagation()}>
                       <RowMenu
                         actions={[
@@ -217,11 +220,16 @@ function CategoryForm({
 }) {
   const [name, setName] = useState(category?.name ?? '');
   const [symbol, setSymbol] = useState(category?.symbol ?? '');
+  const [color, setColor] = useState<string | null>(category?.color ?? null);
   const [parent, setParent] = useState<number>(parentId ?? NONE_ID);
   const save = useApiMutation(async (api) => {
     const parent_id = parent || null;
     if (!category) {
-      return unwrap(api.POST('/api/v1/categories', { body: { name, parent_id, symbol: optionalText(symbol) } }));
+      return unwrap(
+        api.POST('/api/v1/categories', {
+          body: { name, parent_id, symbol: optionalText(symbol), color },
+        }),
+      );
     }
     return unwrap(
       api.PATCH('/api/v1/categories/{category_id}', {
@@ -229,6 +237,7 @@ function CategoryForm({
         body: {
           name,
           symbol: optionalText(symbol),
+          color,
           ...(parent_id !== category.parent_id ? { parent_id } : {}),
         },
       }),
@@ -243,6 +252,7 @@ function CategoryForm({
     >
       <TextField label="Name" value={name} onChange={setName} data-autofocus />
       <TextField label="Symbol" value={symbol} onChange={setSymbol} placeholder="derived from the name" maxLength={8} />
+      <ColorField value={color} onChange={setColor} />
       <SelectField
         label="Parent"
         value={parent}
@@ -250,6 +260,55 @@ function CategoryForm({
         onChange={setParent}
       />
     </FormDialog>
+  );
+}
+
+/** Preset swatches, a custom colour and a way back to no colour at all. */
+function ColorField({
+  value,
+  onChange,
+}: {
+  value: string | null;
+  onChange: (color: string | null) => void;
+}) {
+  return (
+    <Field
+      label="Colour"
+      hint="A dot in this colour marks the category in lists, budgets and charts."
+    >
+      {(id) => (
+        <div className="color-picker">
+          <button
+            type="button"
+            className={`color-swatch none${value === null ? ' selected' : ''}`}
+            aria-label="None"
+            aria-pressed={value === null}
+            title="No colour"
+            onClick={() => onChange(null)}
+          />
+          {CATEGORY_COLORS.map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              className={`color-swatch${value === preset ? ' selected' : ''}`}
+              style={{ background: preset }}
+              aria-label={preset}
+              aria-pressed={value === preset}
+              title={preset}
+              onClick={() => onChange(preset)}
+            />
+          ))}
+          <input
+            id={id}
+            type="color"
+            className="color-custom"
+            value={value ?? '#000000'}
+            aria-label="Custom colour"
+            onChange={(event) => onChange(event.target.value)}
+          />
+        </div>
+      )}
+    </Field>
   );
 }
 

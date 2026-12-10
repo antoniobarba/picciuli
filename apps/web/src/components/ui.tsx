@@ -1,5 +1,6 @@
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import type { KeyboardEvent, ReactNode } from 'react';
+import type { Category } from '../api/types';
 import type { MoneyFormat } from '../lib/money';
 
 /**
@@ -107,6 +108,29 @@ export function RowMenu({ actions, label = 'Actions' }: { actions: readonly (Men
 
 export function Empty({ children }: { children: ReactNode }) {
   return <div className="empty">{children}</div>;
+}
+
+/**
+ * A category's short symbol, preceded by a dot in the category's colour when
+ * it has one. Categories without a colour render just the symbol.
+ */
+export function CategoryChip({
+  category,
+}: {
+  category: Pick<Category, 'symbol' | 'color'>;
+}) {
+  return (
+    <span className="category-chip">
+      {category.color ? (
+        <span
+          className="category-dot"
+          style={{ background: category.color }}
+          aria-hidden="true"
+        />
+      ) : null}
+      {category.symbol}
+    </span>
+  );
 }
 
 export function Loading() {

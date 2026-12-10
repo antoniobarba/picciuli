@@ -19,10 +19,33 @@ def tree(alice: TestClient) -> dict[str, dict[str, Any]]:
 def test_create_and_list(alice: TestClient, tree: dict[str, dict[str, Any]]) -> None:
     assert tree["groceries"]["parent_id"] == tree["food"]["id"]
     assert tree["food"]["symbol"] == "FOOD"
+    assert tree["food"]["color"] is None
     names = [c["name"] for c in alice.get(f"{API}/categories").json()]
     assert names == ["Food", "Groceries", "Home"]
     top = alice.get(f"{API}/categories", params={"top_level": True}).json()
     assert [c["name"] for c in top] == ["Food", "Home"]
+
+
+def test_create_with_color(alice: TestClient) -> None:
+    fun = create_category(alice, "Fun", color="#E07A2E")
+    assert fun["color"] == "#e07a2e"
+    assert alice.get(f"{API}/categories/{fun['id']}").json()["color"] == "#e07a2e"
+
+
+@pytest.mark.parametrize("color", ["red", "#abc", "#1234567", "123456", "#gggggg", 5])
+def test_invalid_color_is_refused(alice: TestClient, color: Any) -> None:
+    response = alice.post(f"{API}/categories", json={"name": "X", "color": color})
+    assert response.status_code == 422
+
+
+def test_update_and_clear_color(
+    alice: TestClient, tree: dict[str, dict[str, Any]]
+) -> None:
+    url = f"{API}/categories/{tree['food']['id']}"
+    assert alice.patch(url, json={"color": "#0f7b63"}).json()["color"] == "#0f7b63"
+    assert alice.patch(url, json={"color": None}).json()["color"] is None
+    listed = {c["id"]: c["color"] for c in alice.get(f"{API}/categories").json()}
+    assert listed[tree["food"]["id"]] is None
 
 
 def test_get_and_children(alice: TestClient, tree: dict[str, dict[str, Any]]) -> None:

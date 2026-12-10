@@ -514,6 +514,7 @@ class Category:
         symbol: Short label (at most 12 characters) for compact displays.
         parent_id: Parent category, or `None` for a top-level category.
         position: 1-based display position among its siblings.
+        color: Display colour as hex `#rrggbb`, or `None` when plain.
     """
 
     id: int
@@ -521,6 +522,7 @@ class Category:
     symbol: str
     parent_id: int | None
     position: int
+    color: str | None
 
 
 @dataclass(frozen=True, slots=True)

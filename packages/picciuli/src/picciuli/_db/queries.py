@@ -130,6 +130,7 @@ def to_category(row: CategoryRow) -> Category:
         symbol=row.symbol,
         parent_id=row.parent_id,
         position=row.position,
+        color=row.color,
     )
 
 
