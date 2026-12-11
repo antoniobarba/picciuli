@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import type { Transaction } from '../api/types';
 import { EditorsProvider } from '../app/editors';
+import { SetupWizardProvider } from '../app/SetupWizard';
 import { todayDay } from '../lib/dates';
 import { renderWithApi } from '../test/render';
 import { Overview } from './Overview';
@@ -46,11 +47,13 @@ const routes = {
 function renderOverview() {
   return renderWithApi(
     <MemoryRouter initialEntries={['/?day=2026-03-10']}>
-      <EditorsProvider>
-        <Routes>
-          <Route index element={<Overview />} />
-        </Routes>
-      </EditorsProvider>
+      <SetupWizardProvider>
+        <EditorsProvider>
+          <Routes>
+            <Route index element={<Overview />} />
+          </Routes>
+        </EditorsProvider>
+      </SetupWizardProvider>
     </MemoryRouter>,
     routes,
   );

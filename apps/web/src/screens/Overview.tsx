@@ -6,6 +6,7 @@ import {
   useCategories,
   useMoney,
   useOccurrences,
+  usePeriods,
   usePeriodsOn,
   usePeriodSummary,
   useTransactions,
@@ -13,6 +14,7 @@ import {
 import { useDeleteTransaction } from '../api/undo';
 import type { BudgetReport, Category, Period, PeriodSummary, Transaction } from '../api/types';
 import { useEditors } from '../app/editors';
+import { useSetup } from '../app/SetupWizard';
 import { Calendar } from '../components/Calendar';
 import { DateField } from '../components/DateField';
 import { useNotify } from '../components/feedback';
@@ -45,6 +47,7 @@ function dayFromParams(value: string | null): Day | null {
 export function Overview() {
   const money = useMoney();
   const editors = useEditors();
+  const setup = useSetup();
   const notify = useNotify();
   const today = todayDay();
   const [params, setParams] = useSearchParams();
@@ -62,6 +65,7 @@ export function Overview() {
   const [start, end] = visibleRange(year, month);
   const accounts = useAccounts(true);
   const categories = useCategories();
+  const allPeriods = usePeriods();
   const transactions = useTransactions({ start, end });
   const scheduledDays = useOccurrences(start > today ? start : addDays(today, 1), end).data;
   const covering = usePeriodsOn(day).data ?? [];
@@ -78,6 +82,14 @@ export function Overview() {
   const accountMap = useMemo(() => byId(accounts.data), [accounts.data]);
   const categoryMap = useMemo(() => byId(categories.data), [categories.data]);
   const hasOpenAccounts = (accounts.data ?? []).some((account) => !account.is_closed);
+  // The book is empty when there is nothing in it yet: the guided setup offers itself then.
+  const bookEmpty =
+    accounts.data !== undefined &&
+    categories.data !== undefined &&
+    allPeriods.data !== undefined &&
+    accounts.data.length === 0 &&
+    categories.data.length === 0 &&
+    allPeriods.data.length === 0;
 
   const removeTransaction = useDeleteTransaction();
 
@@ -170,7 +182,22 @@ export function Overview() {
           </div>
           {!accounts.isLoading && !hasOpenAccounts ? (
             <Empty>
-              Welcome! Start by creating an account in <Link to="/accounts">Accounts</Link>.
+              {bookEmpty && !setup.done ? (
+                <>
+                  Welcome!{' '}
+                  <button type="button" className="button primary small" onClick={setup.open}>
+                    Set up your book
+                  </button>{' '}
+                  <button type="button" className="button small" onClick={setup.markDone}>
+                    Skip for now
+                  </button>{' '}
+                  or start by creating an account in <Link to="/accounts">Accounts</Link>.
+                </>
+              ) : (
+                <>
+                  Welcome! Start by creating an account in <Link to="/accounts">Accounts</Link>.
+                </>
+              )}
             </Empty>
           ) : dayTransactions.length === 0 ? (
             <Empty>No transactions on this day.</Empty>

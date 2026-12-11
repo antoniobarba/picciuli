@@ -13,6 +13,7 @@ import { Overview } from '../screens/Overview';
 import { EditorsProvider } from './editors';
 import { LivePricesProvider } from './live';
 import { Shell } from './Shell';
+import { SetupWizardProvider } from './SetupWizard';
 
 const Accounts = lazy(() => import('../screens/Accounts').then((m) => ({ default: m.Accounts })));
 const Register = lazy(() => import('../screens/Register').then((m) => ({ default: m.Register })));
@@ -132,26 +133,28 @@ export function Workspace({ api }: { api: ApiClient }) {
         <ConfirmProvider>
           <LivePricesProvider>
             <BrowserRouter>
-              <EditorsProvider>
-                <Routes>
-                  <Route element={<Shell />}>
-                    <Route index element={<Overview />} />
-                    <Route path="accounts" element={<Accounts />} />
-                    <Route path="accounts/:accountId" element={<Register />} />
-                    <Route path="transactions" element={<Transactions />} />
-                    <Route path="categories" element={<Categories />} />
-                    <Route path="periods" element={<Periods />} />
-                    <Route path="budgets" element={<Budgets />} />
-                    <Route path="investments" element={<Investments />} />
-                    <Route path="reports" element={<Reports />} />
-                    <Route path="recurring" element={<Recurring />} />
-                    <Route path="debts" element={<Debts />} />
-                    <Route path="goals" element={<Goals />} />
-                    <Route path="settings" element={<Settings />} />
-                    <Route path="*" element={<Navigate to="/" replace />} />
-                  </Route>
-                </Routes>
-              </EditorsProvider>
+              <SetupWizardProvider>
+                <EditorsProvider>
+                  <Routes>
+                    <Route element={<Shell />}>
+                      <Route index element={<Overview />} />
+                      <Route path="accounts" element={<Accounts />} />
+                      <Route path="accounts/:accountId" element={<Register />} />
+                      <Route path="transactions" element={<Transactions />} />
+                      <Route path="categories" element={<Categories />} />
+                      <Route path="periods" element={<Periods />} />
+                      <Route path="budgets" element={<Budgets />} />
+                      <Route path="investments" element={<Investments />} />
+                      <Route path="reports" element={<Reports />} />
+                      <Route path="recurring" element={<Recurring />} />
+                      <Route path="debts" element={<Debts />} />
+                      <Route path="goals" element={<Goals />} />
+                      <Route path="settings" element={<Settings />} />
+                      <Route path="*" element={<Navigate to="/" replace />} />
+                    </Route>
+                  </Routes>
+                </EditorsProvider>
+              </SetupWizardProvider>
             </BrowserRouter>
           </LivePricesProvider>
         </ConfirmProvider>

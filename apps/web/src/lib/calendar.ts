@@ -1,7 +1,7 @@
 /** Calendar logic of the overview. */
 
 import type { Period, Transaction } from '../api/types';
-import { addDays, daysInMonth, makeDay, parts, weekday, type Day } from './dates';
+import { addDays, daysInMonth, makeDay, monthTitle, parts, weekday, type Day } from './dates';
 
 export const WEEKS = 6;
 
@@ -105,4 +105,49 @@ export function cyclePeriod(
 /** Whether a period covers a day. */
 export function covers(period: Period, day: Day): boolean {
   return period.start <= day && (period.end === null || day <= period.end);
+}
+
+/** The payday of a month: `startDay`, clamped to the month, or the Friday before when shifted off a weekend. */
+function payday(year: number, month: number, startDay: number, weekendShift: boolean): Day {
+  const day = makeDay(year, month, Math.min(startDay, daysInMonth(year, month)));
+  const dayOfWeek = weekday(day);
+  return weekendShift && dayOfWeek >= 5 ? addDays(day, 4 - dayOfWeek) : day;
+}
+
+/** The month a range covers most, the later one on a tie: how the library names periods. */
+function coveredMonth(start: Day, end: Day): { year: number; month: number } {
+  const counts = new Map<string, { year: number; month: number; days: number }>();
+  for (let day = start; day <= end; day = addDays(day, 1)) {
+    const { year, month } = parts(day);
+    const key = `${year}-${month}`;
+    const entry = counts.get(key);
+    if (entry) entry.days += 1;
+    else counts.set(key, { year, month, days: 1 });
+  }
+  let best = { year: 0, month: 0, days: 0 };
+  for (const entry of counts.values()) {
+    if (entry.days >= best.days) best = entry;
+  }
+  return best;
+}
+
+/**
+ * The monthly period covering `today`, as the monthly period settings define
+ * it: it starts on the most recent payday on or before `today` — the payday of
+ * this month once it has passed, last month's before that — and ends the day
+ * before the next payday, named after the month it covers most.
+ */
+export function currentMonthlyPeriod(
+  today: Day,
+  startDay: number,
+  weekendShift: boolean,
+): { start: Day; end: Day; name: string } {
+  const { year, month } = parts(today);
+  const thisPayday = payday(year, month, startDay, weekendShift);
+  const anchor = today >= thisPayday ? { year, month } : parts(shiftMonth(today, -1));
+  const start = payday(anchor.year, anchor.month, startDay, weekendShift);
+  const next = parts(shiftMonth(makeDay(anchor.year, anchor.month, 1), 1));
+  const end = addDays(payday(next.year, next.month, startDay, weekendShift), -1);
+  const covered = coveredMonth(start, end);
+  return { start, end, name: monthTitle(covered.year, covered.month) };
 }

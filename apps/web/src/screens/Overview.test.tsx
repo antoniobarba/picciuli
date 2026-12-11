@@ -1,8 +1,9 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { EditorsProvider } from '../app/editors';
+import { SetupWizardProvider } from '../app/SetupWizard';
 import { longDate } from '../lib/dates';
 import { renderWithApi } from '../test/render';
 import { Overview } from './Overview';
@@ -37,12 +38,14 @@ function ReportsProbe() {
 function renderOverview(overrides: Record<string, unknown> = {}) {
   return renderWithApi(
     <MemoryRouter initialEntries={['/?day=2026-03-10']}>
-      <EditorsProvider>
-        <Routes>
-          <Route index element={<Overview />} />
-          <Route path="reports" element={<ReportsProbe />} />
-        </Routes>
-      </EditorsProvider>
+      <SetupWizardProvider>
+        <EditorsProvider>
+          <Routes>
+            <Route index element={<Overview />} />
+            <Route path="reports" element={<ReportsProbe />} />
+          </Routes>
+        </EditorsProvider>
+      </SetupWizardProvider>
     </MemoryRouter>,
     { ...routes, ...overrides },
   );
@@ -217,5 +220,50 @@ describe('Overview', () => {
     const budgets = (await screen.findByText('Budgets')).closest('tr')!;
     expect(budgets).toHaveTextContent('Budgets-€450.00€450.00€0.00');
     expect(screen.getByText('Unbudgeted').closest('tr')).toHaveTextContent('Unbudgeted-€57.00');
+  });
+});
+
+describe('Overview setup prompt', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  it('offers the setup wizard while the book is empty', async () => {
+    const user = userEvent.setup();
+    renderOverview({ 'GET /api/v1/accounts': [] });
+
+    const button = await screen.findByRole('button', { name: 'Set up your book' });
+    expect(screen.getByRole('button', { name: 'Skip for now' })).toBeInTheDocument();
+    // The manual route stays as a secondary way out.
+    expect(screen.getByRole('link', { name: 'Accounts' })).toBeInTheDocument();
+
+    await user.click(button);
+    expect(await screen.findByRole('dialog', { name: 'Set up your book' })).toBeInTheDocument();
+  });
+
+  it('stops offering setup after "Skip for now", also on a later render', async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderOverview({ 'GET /api/v1/accounts': [] });
+
+    await user.click(await screen.findByRole('button', { name: 'Skip for now' }));
+    expect(screen.queryByRole('button', { name: 'Set up your book' })).not.toBeInTheDocument();
+    expect(window.localStorage.getItem('setup-wizard-done')).toBe('true');
+
+    unmount();
+    renderOverview({ 'GET /api/v1/accounts': [] });
+    await screen.findByText(/Welcome!/);
+    expect(screen.queryByRole('button', { name: 'Set up your book' })).not.toBeInTheDocument();
+  });
+
+  it('does not offer setup while the book has anything in it', async () => {
+    renderOverview({
+      'GET /api/v1/accounts': [],
+      'GET /api/v1/categories': [
+        { id: 1, name: 'Food', symbol: 'FO', parent_id: null, position: 1, color: null },
+      ],
+    });
+
+    await screen.findByText(/Welcome!/);
+    expect(screen.queryByRole('button', { name: 'Set up your book' })).not.toBeInTheDocument();
   });
 });

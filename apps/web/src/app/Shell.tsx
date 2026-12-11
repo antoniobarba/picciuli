@@ -15,6 +15,7 @@ import { CommandPalette, type Command } from './CommandPalette';
 import { useEditors } from './editors';
 import { HelpDialog } from './HelpDialog';
 import { useLivePrices } from './live';
+import { useSetup } from './SetupWizard';
 
 const SCREENS = [
   { to: '/', label: 'Overview', key: '1', icon: icons.overview, mobile: true },
@@ -104,6 +105,7 @@ export function Shell() {
   const auth = useOptionalAuth();
   const desktop = useDesktop();
   const editors = useEditors();
+  const setup = useSetup();
   const live = useLivePrices();
   const notify = useNotify();
   const install = useInstallPrompt();
@@ -129,6 +131,7 @@ export function Shell() {
     () => [
       { id: 'new', label: 'New transaction', hint: 'n', run: () => editors.newTransaction() },
       { id: 'new-recurring', label: 'New recurring transaction', run: () => editors.newSchedule() },
+      { id: 'setup', label: 'Set up my book', run: setup.open },
       ...SCREENS.map((screen) => ({
         id: screen.to,
         label: `Go to ${screen.label}`,
@@ -151,7 +154,7 @@ export function Shell() {
       ...(auth ? [{ id: 'signout', label: 'Sign out', run: () => void auth.signOut() }] : []),
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [editors, navigate, live.live, install, auth?.signOut, desktop],
+    [editors, setup, navigate, live.live, install, auth?.signOut, desktop],
   );
 
   const accountName = desktop ? desktop.book.name : displayName(auth?.user ?? null);
@@ -190,6 +193,9 @@ export function Shell() {
                 <Menu.Label className="menu-label" title={desktop?.book.path}>
                   {accountName}
                 </Menu.Label>
+                <Menu.Item className="menu-item" onSelect={setup.open}>
+                  Set up my book…
+                </Menu.Item>
                 <Menu.Item className="menu-item" onSelect={() => navigate('/settings')}>
                   Settings <kbd>s</kbd>
                 </Menu.Item>

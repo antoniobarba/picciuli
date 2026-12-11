@@ -5,6 +5,7 @@ import { Link, MemoryRouter, Route, Routes } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import type { Account, Transaction } from '../api/types';
 import { EditorsProvider } from '../app/editors';
+import { SetupWizardProvider } from '../app/SetupWizard';
 import { TransactionListControls, useTransactionList } from '../components/TransactionListControls';
 import { TransactionsModal } from '../components/TransactionsModal';
 import { renderWithApi } from '../test/render';
@@ -49,22 +50,24 @@ const routes = {
 function renderList(view: string) {
   return renderWithApi(
     <MemoryRouter initialEntries={[view === 'register' ? '/accounts/1' : '/?day=2026-03-10']}>
-      <EditorsProvider>
-        <Routes>
-          <Route path="accounts/:accountId" element={
-            <>
-              <Link to="/accounts/1">Checking account</Link>
-              <Link to="/accounts/2">Savings</Link>
-              <Register />
-            </>
-          } />
-          <Route index element={view === 'overview' ? <Overview /> : (
-            <TransactionsModal
-              title="All transactions" filter={{}} remaining={{ label: 'Remaining', value: 10000 }} onClose={() => {}}
-            />
-          )} />
-        </Routes>
-      </EditorsProvider>
+      <SetupWizardProvider>
+        <EditorsProvider>
+          <Routes>
+            <Route path="accounts/:accountId" element={
+              <>
+                <Link to="/accounts/1">Checking account</Link>
+                <Link to="/accounts/2">Savings</Link>
+                <Register />
+              </>
+            } />
+            <Route index element={view === 'overview' ? <Overview /> : (
+              <TransactionsModal
+                title="All transactions" filter={{}} remaining={{ label: 'Remaining', value: 10000 }} onClose={() => {}}
+              />
+            )} />
+          </Routes>
+        </EditorsProvider>
+      </SetupWizardProvider>
     </MemoryRouter>,
     routes,
   );

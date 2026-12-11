@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { AccountSplit, ExternalSplit, Period, Transaction } from '../api/types';
 import {
   choosePeriod,
+  currentMonthlyPeriod,
   cyclePeriod,
   dayFlows,
   HEAT_LEVELS,
@@ -159,5 +160,40 @@ describe('periods', () => {
     expect(cyclePeriod(covering, 3, 1)?.id).toBe(1);
     expect(cyclePeriod(covering, 1, 1)?.id).toBe(2);
     expect(cyclePeriod(covering, 1, -1)?.id).toBe(3);
+  });
+});
+
+describe('currentMonthlyPeriod', () => {
+  it('runs from the most recent payday to the day before the next one', () => {
+    // 11 December is inside the period that started on 25 November.
+    expect(currentMonthlyPeriod('2026-12-11', 25, false)).toEqual({
+      start: '2026-11-25',
+      end: '2026-12-24',
+      name: 'December 2026',
+    });
+    // On the payday itself the new period starts, named after January, which it covers most.
+    expect(currentMonthlyPeriod('2026-12-25', 25, false)).toEqual({
+      start: '2026-12-25',
+      end: '2027-01-24',
+      name: 'January 2027',
+    });
+  });
+
+  it('clamps a payday to the length of the month', () => {
+    // Day 31 of February 2026 is the 28th; 5 March is inside that period.
+    expect(currentMonthlyPeriod('2026-03-05', 31, false)).toEqual({
+      start: '2026-02-28',
+      end: '2026-03-30',
+      name: 'March 2026',
+    });
+  });
+
+  it('shifts a weekend payday to the Friday before', () => {
+    // 1 August 2026 is a Saturday, so the period starts on Friday 31 July.
+    expect(currentMonthlyPeriod('2026-08-10', 1, true)).toEqual({
+      start: '2026-07-31',
+      end: '2026-08-31',
+      name: 'August 2026',
+    });
   });
 });
