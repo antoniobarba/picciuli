@@ -14,6 +14,7 @@ const settings: BookSettings = {
   cost_method: 'average',
   price_provider: 'yahoo',
   rate_provider: 'yahoo',
+  number_format: 'en',
   period_start_day: null,
   period_weekend_shift: true,
 };

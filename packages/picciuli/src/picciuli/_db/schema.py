@@ -30,7 +30,7 @@ from picciuli.errors import SchemaVersionError
 
 from .tables import Base, MetaRow
 
-SCHEMA_VERSION: Final = 9
+SCHEMA_VERSION: Final = 10
 """Version of the schema created by this library release."""
 
 MigrationStep = Callable[[Connection], None]
@@ -538,6 +538,15 @@ def _upgrade_8_to_9(connection: Connection) -> None:
     )
 
 
+# Schema version 10 adds the number format preset: how user interfaces group
+# thousands and separate decimals. Existing books get the default preset.
+def _upgrade_9_to_10(connection: Connection) -> None:
+    connection.execute(
+        insert(MetaRow),
+        [{"key": "number_format", "value": DEFAULT_SETTINGS["number_format"]}],
+    )
+
+
 MIGRATIONS: Final[Mapping[int, MigrationStep]] = {
     1: _upgrade_1_to_2,
     2: _upgrade_2_to_3,
@@ -547,6 +556,7 @@ MIGRATIONS: Final[Mapping[int, MigrationStep]] = {
     6: _upgrade_6_to_7,
     7: _upgrade_7_to_8,
     8: _upgrade_8_to_9,
+    9: _upgrade_9_to_10,
 }
 """Upgrade steps keyed by the version they upgrade *from* (step `n` -> `n + 1`).
 
@@ -561,6 +571,7 @@ DEFAULT_SETTINGS: Final[Mapping[str, str]] = {
     "cost_method": "average",
     "price_provider": "yahoo",
     "rate_provider": "yahoo",
+    "number_format": "en",
     "period_start_day": "1",
     "period_weekend_shift": "1",
 }

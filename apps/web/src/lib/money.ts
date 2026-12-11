@@ -16,21 +16,32 @@ export interface FormatOptions {
   digits?: number;
   plus?: boolean;
   group?: boolean;
+  /** Character before the decimal digits; `.` (the `en` preset) by default. */
+  decimalSep?: string;
+  /** Thousands separator; `,` (the `en` preset) by default. */
+  groupSep?: string;
 }
 
-function groupThousands(integer: string): string {
-  return integer.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+function groupThousands(integer: string, sep = ','): string {
+  return integer.replace(/\B(?=(\d{3})+(?!\d))/g, sep);
 }
 
 /** `formatAmount(-123450, {currency: '€'})` → `-€1,234.50`. */
 export function formatAmount(amount: number, options: FormatOptions = {}): string {
-  const { currency = null, digits = 2, plus = false, group = true } = options;
+  const {
+    currency = null,
+    digits = 2,
+    plus = false,
+    group = true,
+    decimalSep = '.',
+    groupSep = ',',
+  } = options;
   const sign = amount < 0 ? '-' : plus && amount > 0 ? '+' : '';
   const text = Math.abs(Math.trunc(amount)).toString().padStart(digits + 1, '0');
   let integer = digits ? text.slice(0, -digits) : text;
   const fraction = digits ? text.slice(-digits) : '';
-  if (group) integer = groupThousands(integer);
-  const number = integer + (digits ? `.${fraction}` : '');
+  if (group) integer = groupThousands(integer, groupSep);
+  const number = integer + (digits ? `${decimalSep}${fraction}` : '');
   let prefix = '';
   if (currency) prefix = currency + (/\p{L}$/u.test(currency) ? ' ' : '');
   return `${sign}${prefix}${number}`;
@@ -109,10 +120,32 @@ function scaleDown(integerDigits: string, exponent: number): string {
   return `${padded.slice(0, -exponent)}.${padded.slice(-exponent)}`;
 }
 
+export interface NumberSeparators {
+  /** Character placed before the decimal digits, e.g. `.` or `,`. */
+  decimalSep: string;
+  /** Thousands separator, e.g. `,`, `.`, `'` or a space. */
+  groupSep: string;
+}
+
+/**
+ * Number format presets, mirroring `picciuli.number_formats.NUMBER_FORMATS`
+ * of the library: the `number_format` setting stores one of these ids, and
+ * user interfaces turn it into display separators. Parsing always accepts
+ * every style, whatever the preset.
+ */
+export const NUMBER_FORMATS: Record<string, NumberSeparators> = {
+  en: { decimalSep: '.', groupSep: ',' },
+  eu: { decimalSep: ',', groupSep: '.' },
+  ch: { decimalSep: '.', groupSep: "'" },
+  fr: { decimalSep: ',', groupSep: '\u202f' },
+};
+
 export class MoneyFormat {
   constructor(
     readonly currency = '$',
     readonly digits = 2,
+    readonly decimalSep = '.',
+    readonly groupSep = ',',
   ) {}
 
   /** `-$1,234.50` */
@@ -121,10 +154,16 @@ export class MoneyFormat {
       currency: options.currency === false ? null : this.currency,
       digits: this.digits,
       plus: options.plus ?? false,
+      decimalSep: this.decimalSep,
+      groupSep: this.groupSep,
     });
   }
 
-  /** Editable text without currency or grouping, e.g. `-1234.50`. */
+  /**
+   * Editable text without currency or grouping, e.g. `-1234.50`. Always
+   * written with the `.` decimal separator, whatever the display preset, so
+   * that `parse` reads it back exactly.
+   */
   plain(value: number): string {
     return formatAmount(value, { digits: this.digits, group: false });
   }
@@ -133,7 +172,10 @@ export class MoneyFormat {
     return parseAmount(text, this.digits);
   }
 
-  /** A signed amount in at most six characters, e.g. `-45` or `+2.1k`. */
+  /**
+   * A signed amount in at most six characters, e.g. `-45` or `+2.1k`. The
+   * decimal separator stays `.`, whatever the display preset.
+   */
   compact(value: number): string {
     const sign = value < 0 ? '-' : '+';
     const minor = Math.abs(Math.trunc(value)).toString();
@@ -183,7 +225,10 @@ export function parsePrice(text: string): string {
   return value;
 }
 
-/** A number of shares without useless zeros, e.g. `1,234.5`. */
+/**
+ * A number of shares without useless zeros, e.g. `1,234.5`. Always written
+ * with the `en` separators (`,` groups, `.` decimal), like `priceText`.
+ */
 export function quantityText(value: string): string {
   const negative = value.startsWith('-');
   const [integer = '0', fraction = ''] = value.replace(/^[+-]/, '').split('.');
@@ -192,7 +237,10 @@ export function quantityText(value: string): string {
   return negative ? `-${text}` : text;
 }
 
-/** A price with at least two decimals, e.g. `169.86 EUR`. */
+/**
+ * A price with at least two decimals, e.g. `169.86 EUR`. Always written with
+ * the `en` separators (`,` groups, `.` decimal), like `quantityText`.
+ */
 export function priceText(value: string, currency: string): string {
   const [integer = '0', fraction = ''] = value.replace(/^[+-]/, '').split('.');
   const trimmed = fraction.replace(/0+$/, '');

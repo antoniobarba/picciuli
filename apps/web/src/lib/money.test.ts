@@ -3,6 +3,7 @@ import {
   formatAmount,
   InputError,
   MoneyFormat,
+  NUMBER_FORMATS,
   parseAmount,
   parseDecimal,
   parsePrice,
@@ -66,6 +67,40 @@ describe('MoneyFormat.compact', () => {
 
   it('rounds to units without minor digits', () => {
     expect(new MoneyFormat('¥', 0).compact(7)).toBe('+7');
+  });
+});
+
+describe('number format presets', () => {
+  it.each([
+    ['en', '.', ',', '-€1,234.50', '+€1,234.50'],
+    ['eu', ',', '.', '-€1.234,50', '+€1.234,50'],
+    ['ch', '.', "'", "-€1'234.50", "+€1'234.50"],
+    ['fr', ',', '\u202f', '-€1\u202f234,50', '+€1\u202f234,50'],
+  ])(
+    '%s writes amounts with its own separators',
+    (id, decimalSep, groupSep, negative, positive) => {
+      expect(NUMBER_FORMATS[id]).toEqual({ decimalSep, groupSep });
+      const money = new MoneyFormat('€', 2, decimalSep, groupSep);
+      expect(money.amount(-123450)).toBe(negative);
+      expect(money.amount(123450, { plus: true })).toBe(positive);
+    },
+  );
+
+  it('parameterises formatAmount', () => {
+    expect(formatAmount(-123450, { currency: '€', decimalSep: ',', groupSep: '.' })).toBe(
+      '-€1.234,50',
+    );
+    expect(formatAmount(-123456789, { decimalSep: ',', groupSep: '.' })).toBe(
+      '-1.234.567,89',
+    );
+  });
+
+  it('keeps parsing style-agnostic; plain and compact stay in the en style', () => {
+    const money = new MoneyFormat('€', 2, ',', '.');
+    expect(money.parse('1,234.50')).toBe(123450);
+    expect(money.parse('1.234,50')).toBe(123450);
+    expect(money.plain(-123450)).toBe('-1234.50');
+    expect(money.compact(245000)).toBe('+2.5k');
   });
 });
 

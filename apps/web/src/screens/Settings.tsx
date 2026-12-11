@@ -14,13 +14,22 @@ import { ImportForm } from '../forms/ImportForm';
 import { todayDay } from '../lib/dates';
 import { COST_METHOD_LABELS, periodRange } from '../lib/format';
 import { InputError } from '../lib/forms';
-import { MoneyFormat } from '../lib/money';
+import { MoneyFormat, NUMBER_FORMATS } from '../lib/money';
 import { catchUpMessage } from '../lib/schedules';
 
 const COST_OPTIONS = (Object.keys(COST_METHOD_LABELS) as CostMethod[]).map((value) => ({
   value,
   label: COST_METHOD_LABELS[value],
 }));
+
+type NumberFormatId = BookSettings['number_format'];
+
+const NUMBER_FORMAT_OPTIONS: { value: NumberFormatId; label: string }[] = [
+  { value: 'en', label: '1,234.50 — US/UK' },
+  { value: 'eu', label: '1.234,50 — Europe' },
+  { value: 'ch', label: "1'234.50 — Switzerland" },
+  { value: 'fr', label: '1 234,50 — France' },
+];
 
 export function Settings() {
   const settings = useSettings();
@@ -171,13 +180,14 @@ export function MonthlyPeriodsForm({ settings }: { settings: BookSettings }) {
   );
 }
 
-function BookSettingsForm({ settings }: { settings: BookSettings }) {
+export function BookSettingsForm({ settings }: { settings: BookSettings }) {
   const notify = useNotify();
   const prices = usePriceProviders().data ?? [];
   const rates = useRateProviders().data ?? [];
   const [currency, setCurrency] = useState(settings.currency);
   const [digits, setDigits] = useState(String(settings.minor_digits));
   const [code, setCode] = useState(settings.currency_code ?? '');
+  const [numberFormat, setNumberFormat] = useState<NumberFormatId>(settings.number_format);
   const [method, setMethod] = useState<CostMethod>(settings.cost_method);
   const [priceProvider, setPriceProvider] = useState(settings.price_provider);
   const [rateProvider, setRateProvider] = useState(settings.rate_provider);
@@ -198,6 +208,7 @@ function BookSettingsForm({ settings }: { settings: BookSettings }) {
           currency: currency.trim(),
           minor_digits: minor,
           currency_code: code.trim() ? code.trim().toUpperCase() : null,
+          number_format: numberFormat,
           cost_method: method,
           price_provider: priceProvider,
           rate_provider: rateProvider,
@@ -217,7 +228,13 @@ function BookSettingsForm({ settings }: { settings: BookSettings }) {
     }
   };
 
-  const example = new MoneyFormat(currency.trim() || '$', Number(digits) || 0).amount(-123456789);
+  const separators = NUMBER_FORMATS[numberFormat];
+  const example = new MoneyFormat(
+    currency.trim() || '$',
+    Number(digits) || 0,
+    separators?.decimalSep,
+    separators?.groupSep,
+  ).amount(-123456789);
 
   return (
     <form className="card form settings-form" onSubmit={submit} noValidate>
@@ -228,6 +245,12 @@ function BookSettingsForm({ settings }: { settings: BookSettings }) {
         <div className="form-row">
           <TextField label="Currency symbol" value={currency} onChange={setCurrency} hint={`e.g. ${example}`} />
           <TextField label="Decimal digits" value={digits} onChange={setDigits} inputMode="numeric" />
+          <SelectField
+            label="Number format"
+            value={numberFormat}
+            options={NUMBER_FORMAT_OPTIONS}
+            onChange={setNumberFormat}
+          />
         </div>
         <div className="form-row">
           <TextField
@@ -257,8 +280,9 @@ function BookSettingsForm({ settings }: { settings: BookSettings }) {
           />
         </div>
         <div className="form-help">
-          Decimal digits only change how stored amounts are read: they are never rescaled. Changing the currency code
-          deletes stored exchange rates. The cost method applies to sales recorded afterwards.
+          Decimal digits only change how stored amounts are read: they are never rescaled. The number format only
+          changes how amounts are written. Changing the currency code deletes stored exchange rates. The cost method
+          applies to sales recorded afterwards.
         </div>
       </div>
       {error ? (

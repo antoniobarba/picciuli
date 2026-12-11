@@ -13,6 +13,7 @@ const settings = {
   cost_method: 'average',
   price_provider: 'yahoo',
   rate_provider: 'yahoo',
+  number_format: 'en',
 };
 const account = (id: number, name: string) => ({
   id,

@@ -10,6 +10,7 @@ from picciuli._db.session import UnitOfWork
 from picciuli._db.tables import ExchangeRateRow, MetaRow
 from picciuli.errors import ValidationError
 from picciuli.model import UNSET, CostMethod, Settings, Unset
+from picciuli.number_formats import NUMBER_FORMATS
 
 __all__ = ["SettingsService"]
 
@@ -27,6 +28,7 @@ def read_settings(session: Session) -> Settings:
         cost_method=CostMethod(values.get("cost_method", CostMethod.AVERAGE.value)),
         price_provider=values.get("price_provider", "yahoo"),
         rate_provider=values.get("rate_provider", "yahoo"),
+        number_format=values.get("number_format", "en"),
         period_start_day=None if start_day is None else int(start_day),
         period_weekend_shift=values.get("period_weekend_shift", "1") == "1",
     )
@@ -55,6 +57,16 @@ def _cost_method(value: object) -> CostMethod:
         ) from None
 
 
+def _number_format(value: object) -> str:
+    preset = v.name(value, "number format")
+    if preset not in NUMBER_FORMATS:
+        allowed = ", ".join(NUMBER_FORMATS)
+        raise ValidationError(
+            f"unknown number format {preset!r}; expected one of: {allowed}"
+        )
+    return preset
+
+
 class SettingsService:
     """Read and change book-wide settings.
 
@@ -78,6 +90,7 @@ class SettingsService:
         cost_method: CostMethod | str | Unset = UNSET,
         price_provider: str | Unset = UNSET,
         rate_provider: str | Unset = UNSET,
+        number_format: str | Unset = UNSET,
         period_start_day: int | None | Unset = UNSET,
         period_weekend_shift: bool | Unset = UNSET,
     ) -> Settings:
@@ -105,6 +118,10 @@ class SettingsService:
             rate_provider: Identifier of a registered exchange-rate provider
                 (see
                 [`available_rate_providers`][picciuli.rates.available_rate_providers]).
+            number_format: Identifier of the preset that decides how user
+                interfaces group thousands and separate decimals, for example
+                `"en"` to write `1,234.50` (see
+                [`NUMBER_FORMATS`][picciuli.number_formats.NUMBER_FORMATS]).
             period_start_day: Day of the month (1 to 31) monthly periods start
                 on, or `None` to create periods only by hand.
             period_weekend_shift: Whether monthly periods that would start on
@@ -145,6 +162,9 @@ class SettingsService:
             rates = v.name(rate_provider, "exchange-rate provider")
             if rates not in rate_provider_ids():
                 raise ValidationError(f"unknown exchange-rate provider {rates!r}")
+        preset = None
+        if not isinstance(number_format, Unset):
+            preset = _number_format(number_format)
         start_day: int | None | Unset = UNSET
         if not isinstance(period_start_day, Unset):
             start_day = _period_start_day(period_start_day)
@@ -165,6 +185,8 @@ class SettingsService:
                 _write(session, "price_provider", provider)
             if rates is not None:
                 _write(session, "rate_provider", rates)
+            if preset is not None:
+                _write(session, "number_format", preset)
             if not isinstance(start_day, Unset):
                 _write(
                     session,

@@ -3326,6 +3326,12 @@ export interface components {
             /** Rate Provider */
             rate_provider: string;
             /**
+             * Number Format
+             * @description Preset that decides how amounts are written: `en` is `1,234.50`, `eu` is `1.234,50`, `ch` is `1'234.50`, `fr` is `1 234,50` (narrow space).
+             * @enum {string}
+             */
+            number_format: "en" | "eu" | "ch" | "fr";
+            /**
              * Period Start Day
              * @description Day of the month monthly periods start on (for example your payday), or `null` when periods are created by hand.
              */
@@ -3352,6 +3358,11 @@ export interface components {
             price_provider?: string;
             /** Rate Provider */
             rate_provider?: string;
+            /**
+             * Number Format
+             * @enum {string}
+             */
+            number_format?: "en" | "eu" | "ch" | "fr";
             /** Period Start Day */
             period_start_day?: number | null;
             /** Period Weekend Shift */

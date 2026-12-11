@@ -387,7 +387,8 @@ def test_version_3_is_upgraded_to_version_4_without_losing_data(
     assert after["accounts"] == _without_goal(before["accounts"])
     assert dict(after["meta"]) == {  # type: ignore[arg-type]
         **dict(before["meta"]),  # type: ignore[arg-type]
-        "schema_version": "9",
+        "schema_version": "10",
+        "number_format": "en",
         "period_start_day": "",
         "period_weekend_shift": "1",
     }
@@ -493,7 +494,8 @@ def test_version_4_is_upgraded_to_version_5_without_losing_data(
     assert after["accounts"] == _without_goal(before["accounts"])
     assert dict(after["meta"]) == {  # type: ignore[arg-type]
         **dict(before["meta"]),  # type: ignore[arg-type]
-        "schema_version": "9",
+        "schema_version": "10",
+        "number_format": "en",
     }
     assert after["categories"] == [(*row, None) for row in before["categories"]]
     for table in set(before) - {"meta", "accounts", "categories"}:
@@ -555,7 +557,7 @@ def test_version_5_is_upgraded_through_every_step_without_losing_data(
 
     # 5 -> 6 adds `debt_charges`; 6 -> 7 converts goals; 7 -> 8 adds the
     # optional full-payment amount to card terms; 8 -> 9 adds the category
-    # colour.
+    # colour; 9 -> 10 inserts the number-format default.
     after = _rows(path)
     assert set(after) == set(before) | {"debt_charges", "savings_goals"}
     assert after["debt_charges"] == []
@@ -563,7 +565,7 @@ def test_version_5_is_upgraded_through_every_step_without_losing_data(
         (1, 1, "Checking", 250000, 250000, None, "normal")
     ]
     assert after["accounts"] == _without_goal(before["accounts"])
-    assert ("schema_version", "9") in after["meta"]
+    assert ("schema_version", "10") in after["meta"]
     assert after["debt_terms"] == [(*row, None) for row in before["debt_terms"]]
     assert after["categories"] == [(*row, None) for row in before["categories"]]
     for table in set(before) - {"meta", "accounts", "debt_terms", "categories"}:
@@ -665,7 +667,7 @@ def test_version_6_is_upgraded_to_savings_goals_after_a_backup(
     assert {g.priority for g in goals} == {GoalPriority.NORMAL}
     after = _rows(path)
     assert after["accounts"] == _without_goal(before["accounts"])
-    assert ("schema_version", "9") in after["meta"]
+    assert ("schema_version", "10") in after["meta"]
     assert after["categories"] == [(*row, None) for row in before["categories"]]
     for table in set(before) - {"meta", "accounts", "categories"}:
         assert after[table] == before[table], table
@@ -733,6 +735,9 @@ def test_version_8_is_upgraded_to_version_9_without_losing_data(
         connection.execute("PRAGMA foreign_keys=OFF")
         connection.executescript(_V8_CATEGORIES)
         connection.execute("PRAGMA foreign_keys=ON")
+        # A version 9 book has no number format yet: drop the row version 10
+        # would have added, then rewind the version.
+        connection.execute("DELETE FROM meta WHERE key = 'number_format'")
         connection.execute("UPDATE meta SET value = '8' WHERE key = 'schema_version'")
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
     before = _rows(path)
@@ -743,7 +748,8 @@ def test_version_8_is_upgraded_to_version_9_without_losing_data(
     assert after["categories"] == [(*row, None) for row in before["categories"]]
     assert dict(after["meta"]) == {  # type: ignore[arg-type]
         **dict(before["meta"]),  # type: ignore[arg-type]
-        "schema_version": "9",
+        "schema_version": "10",
+        "number_format": "en",
     }
     for table in set(before) - {"meta", "categories"}:
         assert after[table] == before[table], table
@@ -767,6 +773,55 @@ def test_version_8_is_upgraded_to_version_9_without_losing_data(
         summary = copy.import_file(path)
         assert summary.categories == 2
         assert [c.color for c in copy.categories.list()] == [None, None]
+
+
+def test_version_9_is_upgraded_to_version_10_without_losing_data(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "v9.db"
+    with Book.open(path) as book:
+        checking = book.accounts.create("Checking", AccountType.CHECKING)
+        food = book.categories.create("Food")
+        book.categories.update(food.id, color="#ff0000")
+        book.transactions.record_expense(
+            d(2), 500, account_id=checking.id, category_id=food.id
+        )
+    # Version 10 only adds the number format setting: a version 9 file is the
+    # current one without that row, with the old version number.
+    with closing(sqlite3.connect(path)) as connection, connection:
+        connection.execute("DELETE FROM meta WHERE key = 'number_format'")
+        connection.execute("UPDATE meta SET value = '9' WHERE key = 'schema_version'")
+    before = _rows(path)
+
+    Book.open(path).close()
+
+    after = _rows(path)
+    assert dict(after["meta"]) == {  # type: ignore[arg-type]
+        **dict(before["meta"]),  # type: ignore[arg-type]
+        "schema_version": "10",
+        "number_format": "en",
+    }
+    for table in set(before) - {"meta"}:
+        assert after[table] == before[table], table
+
+    fresh = file_engine(tmp_path / "fresh.db")
+    prepare_schema(fresh)
+    upgraded = file_engine(path)
+    try:
+        assert _structure(upgraded) == _structure(fresh)
+    finally:
+        fresh.dispose()
+        upgraded.dispose()
+
+    with Book.open(path) as book:
+        assert book.settings.get().number_format == "en"
+        assert book.settings.update(number_format="eu").number_format == "eu"
+        (food,) = book.categories.list()
+        assert food.color == "#ff0000"
+        assert book.accounts.balance(checking.id) == -500
+    # The upgraded file has exactly the current schema: it can be imported.
+    with Book.in_memory() as copy:
+        assert copy.import_file(path).transactions == 1
 
 
 def test_backup_includes_committed_wal_content(tmp_path: Path) -> None:

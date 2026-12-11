@@ -212,6 +212,7 @@ class TestSettings:
         settings = alice.get(f"{API}/settings").json()
         assert settings["cost_method"] == "average"
         assert settings["price_provider"] == "yahoo"
+        assert settings["number_format"] == "en"
         updated = alice.patch(
             f"{API}/settings",
             json={"currency": "€", "currency_code": "EUR", "cost_method": "fifo"},
@@ -219,6 +220,15 @@ class TestSettings:
         assert (updated["currency"], updated["currency_code"]) == ("€", "EUR")
         assert updated["cost_method"] == "fifo"
         assert updated["minor_digits"] == settings["minor_digits"]
+        assert updated["number_format"] == "en"
+
+    def test_number_format(self, alice: TestClient) -> None:
+        updated = alice.patch(f"{API}/settings", json={"number_format": "eu"}).json()
+        assert updated["number_format"] == "eu"
+        assert alice.get(f"{API}/settings").json()["number_format"] == "eu"
+        for body in ({"number_format": "de"}, {"number_format": None}):
+            assert alice.patch(f"{API}/settings", json=body).status_code == 422
+        assert alice.get(f"{API}/settings").json()["number_format"] == "eu"
 
     def test_unknown_provider(self, alice: TestClient) -> None:
         response = alice.patch(f"{API}/settings", json={"price_provider": "nope"})

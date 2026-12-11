@@ -14822,6 +14822,17 @@
             "type": "string",
             "title": "Rate Provider"
           },
+          "number_format": {
+            "type": "string",
+            "enum": [
+              "en",
+              "eu",
+              "ch",
+              "fr"
+            ],
+            "title": "Number Format",
+            "description": "Preset that decides how amounts are written: `en` is `1,234.50`, `eu` is `1.234,50`, `ch` is `1'234.50`, `fr` is `1 234,50` (narrow space)."
+          },
           "period_start_day": {
             "anyOf": [
               {
@@ -14848,6 +14859,7 @@
           "cost_method",
           "price_provider",
           "rate_provider",
+          "number_format",
           "period_start_day",
           "period_weekend_shift"
         ],
@@ -14897,6 +14909,16 @@
             "maxLength": 200,
             "minLength": 1,
             "title": "Rate Provider"
+          },
+          "number_format": {
+            "type": "string",
+            "enum": [
+              "en",
+              "eu",
+              "ch",
+              "fr"
+            ],
+            "title": "Number Format"
           },
           "period_start_day": {
             "anyOf": [
