@@ -88,12 +88,7 @@ months, and entering every expense takes more effort than it should.
      form (amount → principal and interest worked out automatically);
    - replace "Periods" with "Months / pay cycles" for most users and keep
      custom periods as an advanced option.
-3. **Faster expense entry.**
-   - Remember the last account used and the categories you use most.
-   - Show recent or frequent categories as tappable chips on mobile instead of
-     a long dropdown.
-   - Add "Save and add another".
-   - Open the number keypad on mobile (`inputmode="decimal"`).
+3. (deleted, done)
 4. **Mobile navigation.** On phones, Reports and Categories sit behind
    "More". For tracking expenses, Budgets plus a central large "+" button
    probably matter more than Investments in the bottom bar. Consider letting
@@ -119,8 +114,7 @@ months, and entering every expense takes more effort than it should.
    manual SQLite export.
 9. **Rounding savings** ("round up to save") and **income splitting on
    payday** (for example 10% to savings automatically).
-10. **Number format by country** (for example 1.234,50 € versus €1,234.50).
-    Today only the symbol and decimal digits can be set.
+10. (deleted, done)
 
 ## Suggested order
 
