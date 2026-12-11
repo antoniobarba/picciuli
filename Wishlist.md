@@ -72,12 +72,7 @@ months, and entering every expense takes more effort than it should.
 
 ## Ease of use
 
-1. **Guided setup for new users.** A new book is completely empty: no
-   categories, no periods, no budgets. Then "create an account first",
-   "create a period first" and "create a category first" messages block the
-   user one at a time. Add a short wizard: currency → accounts with balances
-   → starter categories (suggested, editable) → payday-based monthly periods
-   → optional budgets based on income.
+1. (deleted, done)
 2. **Hide accounting terms.** Words like "Split", "account lines vs external
    lines", "± totals must match", "open-ended period" and "enter a mortgage
    as -150000" ([AccountForm.tsx](apps/web/src/forms/AccountForm.tsx)) are
