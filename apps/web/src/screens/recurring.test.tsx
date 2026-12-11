@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import type { Schedule } from '../api/types';
 import { EditorsProvider } from '../app/editors';
+import { SetupWizardProvider } from '../app/SetupWizard';
 import { addDays, longDate, todayDay } from '../lib/dates';
 import { renderWithApi } from '../test/render';
 import { Overview } from './Overview';
@@ -53,12 +54,14 @@ const routes = {
 function renderAt(path: string) {
   return renderWithApi(
     <MemoryRouter initialEntries={[path]}>
-      <EditorsProvider>
-        <Routes>
-          <Route index element={<Overview />} />
-          <Route path="recurring" element={<Recurring />} />
-        </Routes>
-      </EditorsProvider>
+      <SetupWizardProvider>
+        <EditorsProvider>
+          <Routes>
+            <Route index element={<Overview />} />
+            <Route path="recurring" element={<Recurring />} />
+          </Routes>
+        </EditorsProvider>
+      </SetupWizardProvider>
     </MemoryRouter>,
     routes,
   );

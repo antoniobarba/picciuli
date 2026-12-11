@@ -24,7 +24,7 @@ const COST_OPTIONS = (Object.keys(COST_METHOD_LABELS) as CostMethod[]).map((valu
 
 type NumberFormatId = BookSettings['number_format'];
 
-const NUMBER_FORMAT_OPTIONS: { value: NumberFormatId; label: string }[] = [
+export const NUMBER_FORMAT_OPTIONS: { value: NumberFormatId; label: string }[] = [
   { value: 'en', label: '1,234.50 — US/UK' },
   { value: 'eu', label: '1.234,50 — Europe' },
   { value: 'ch', label: "1'234.50 — Switzerland" },
