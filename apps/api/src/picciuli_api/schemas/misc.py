@@ -5,6 +5,7 @@ from __future__ import annotations
 from pydantic import Field
 
 from picciuli import CostMethod
+from picciuli.number_formats import NumberFormatId
 
 from .accounts import AccountOut
 from .base import CurrencyCode, Name, OutputModel, PatchModel
@@ -46,6 +47,11 @@ class SettingsOut(OutputModel):
     cost_method: CostMethod
     price_provider: str
     rate_provider: str
+    number_format: NumberFormatId = Field(
+        description="Preset that decides how amounts are written: `en` is "
+        "`1,234.50`, `eu` is `1.234,50`, `ch` is `1'234.50`, `fr` is "
+        "`1 234,50` (narrow space)."
+    )
     period_start_day: int | None = Field(
         description="Day of the month monthly periods start on (for example "
         "your payday), or `null` when periods are created by hand."
@@ -66,6 +72,7 @@ class SettingsUpdate(PatchModel):
             "cost_method",
             "price_provider",
             "rate_provider",
+            "number_format",
             "period_weekend_shift",
         }
     )
@@ -76,6 +83,7 @@ class SettingsUpdate(PatchModel):
     cost_method: CostMethod | None = None
     price_provider: Name | None = None
     rate_provider: Name | None = None
+    number_format: NumberFormatId | None = None
     period_start_day: int | None = Field(default=None, ge=1, le=31)
     period_weekend_shift: bool | None = None
 

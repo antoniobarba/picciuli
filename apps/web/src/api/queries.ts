@@ -9,7 +9,7 @@ import {
 } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import type { Day } from '../lib/dates';
-import { MoneyFormat } from '../lib/money';
+import { MoneyFormat, NUMBER_FORMATS } from '../lib/money';
 import { applyMove, type Positioned } from '../lib/reorder';
 import { useDebounced } from '../lib/useDebounced';
 import { unwrap, type ApiClient } from './client';
@@ -76,10 +76,16 @@ const DEFAULT_MONEY = new MoneyFormat('€', 2);
 
 export function useMoney(): MoneyFormat {
   const { data } = useSettings();
-  return useMemo(
-    () => (data ? new MoneyFormat(data.currency, data.minor_digits) : DEFAULT_MONEY),
-    [data],
-  );
+  return useMemo(() => {
+    if (!data) return DEFAULT_MONEY;
+    const separators = NUMBER_FORMATS[data.number_format];
+    return new MoneyFormat(
+      data.currency,
+      data.minor_digits,
+      separators?.decimalSep,
+      separators?.groupSep,
+    );
+  }, [data]);
 }
 
 export function useMe() {

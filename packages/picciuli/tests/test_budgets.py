@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from decimal import Decimal
+from typing import get_args
 
 import pytest
 
@@ -17,6 +18,7 @@ from picciuli import (
     Settings,
     ValidationError,
 )
+from picciuli.number_formats import NUMBER_FORMATS, NumberFormatId
 
 from .conftest import d
 
@@ -171,6 +173,14 @@ class TestSettings:
         assert book.settings.update(period_start_day=None).period_start_day is None
         assert book.settings.get().period_weekend_shift is False
 
+    def test_number_format(self, book: Book) -> None:
+        assert book.settings.get().number_format == "en"
+        assert book.settings.update(number_format=" eu ").number_format == "eu"
+        assert book.settings.get().number_format == "eu"
+        assert book.settings.update(number_format="ch").number_format == "ch"
+        # The type the API validates against lists exactly the presets.
+        assert set(get_args(NumberFormatId)) == set(NUMBER_FORMATS)
+
     def test_investment_settings(self, book: Book) -> None:
         book.securities.set_exchange_rate("GBP", d(1), Decimal("1.1"))
         updated = book.settings.update(
@@ -195,6 +205,9 @@ class TestSettings:
             {"currency_code": 1},
             {"cost_method": "lifo"},
             {"price_provider": "nowhere"},
+            {"number_format": "de"},
+            {"number_format": ""},
+            {"number_format": 1},
             {"period_start_day": 0},
             {"period_start_day": 32},
             {"period_start_day": "1"},

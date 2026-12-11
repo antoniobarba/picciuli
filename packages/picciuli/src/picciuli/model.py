@@ -1162,6 +1162,9 @@ class Settings:
         rate_provider: Identifier of the exchange-rate provider used to refresh
             exchange rates (see
             [`ExchangeRateProvider`][picciuli.rates.ExchangeRateProvider]).
+        number_format: Identifier of the preset that decides how user
+            interfaces group thousands and separate decimals (see
+            [`NUMBER_FORMATS`][picciuli.number_formats.NUMBER_FORMATS]).
         period_start_day: Day of the month (1 to 31, for example your
             payday) on which monthly periods start, or `None` when periods
             are only created by hand. See
@@ -1176,6 +1179,7 @@ class Settings:
     cost_method: CostMethod = CostMethod.AVERAGE
     price_provider: str = "yahoo"
     rate_provider: str = "yahoo"
+    number_format: str = "en"
     period_start_day: int | None = None
     period_weekend_shift: bool = True
 

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { expect, it } from 'vitest';
 import type { Settings } from '../api/types';
 import { renderWithApi } from '../test/render';
-import { MonthlyPeriodsForm } from './Settings';
+import { BookSettingsForm, MonthlyPeriodsForm } from './Settings';
 
 const settings: Settings = {
   currency: '€',
@@ -12,6 +12,7 @@ const settings: Settings = {
   cost_method: 'average',
   price_provider: 'yahoo',
   rate_provider: 'yahoo',
+  number_format: 'en',
   period_start_day: null,
   period_weekend_shift: true,
 };
@@ -46,4 +47,28 @@ it('turns on monthly periods, previews and applies the changes to existing perio
     ['POST', '/api/v1/schedules/catch-up', { today: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }],
   ]);
   expect(await screen.findByText('Monthly periods saved')).toBeInTheDocument();
+});
+
+it('saves the number format preset, with the live example following it', async () => {
+  const user = userEvent.setup();
+  const { requests } = renderWithApi(<BookSettingsForm settings={settings} />, {
+    'GET /api/v1/providers/prices': [],
+    'GET /api/v1/providers/rates': [],
+    'PATCH /api/v1/settings': settings,
+  });
+
+  // The example next to the currency field follows the selected preset.
+  expect(screen.getByText('e.g. -€1,234,567.89')).toBeInTheDocument();
+  await user.selectOptions(screen.getByLabelText('Number format'), 'eu');
+  expect(screen.getByText('e.g. -€1.234.567,89')).toBeInTheDocument();
+
+  await user.click(screen.getByRole('button', { name: 'Save settings' }));
+
+  await waitFor(() => expect(requests.some((r) => r.method === 'PATCH')).toBe(true));
+  expect(requests.find((r) => r.method === 'PATCH')?.body).toMatchObject({
+    currency: '€',
+    minor_digits: 2,
+    number_format: 'eu',
+  });
+  expect(await screen.findByText('Settings saved')).toBeInTheDocument();
 });

@@ -393,6 +393,7 @@ _FIRST_EXPENSES = (
             "UPDATE meta SET value = 'nope' WHERE key = 'price_provider'",
             "price provider",
         ),
+        ("UPDATE meta SET value = 'de' WHERE key = 'number_format'", "number format"),
         ("INSERT INTO meta VALUES ('evil', 'x')", "unknown setting"),
         (
             "UPDATE splits SET amount = 999999 WHERE id = (SELECT min(id) FROM splits)",

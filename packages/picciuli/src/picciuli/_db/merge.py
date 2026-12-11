@@ -53,6 +53,7 @@ from picciuli.services.schedules import (
 from picciuli.services.settings import (
     _MAX_MINOR_DIGITS,
     _cost_method,
+    _number_format,
     _period_start_day,
     read_settings,
 )
@@ -186,6 +187,7 @@ def _settings(rows: Sequence[tuple[object, ...]]) -> Settings:
             cost_method=_cost_method(values.get("cost_method", "average")),
             price_provider=price_provider,
             rate_provider=rate_provider,
+            number_format=_number_format(values.get("number_format", "en")),
             period_start_day=_period_start_day(int(start_day)) if start_day else None,
             period_weekend_shift=shift == "1",
         )
@@ -345,6 +347,7 @@ class _Importer:
                 cost_method=settings.cost_method,
                 price_provider=settings.price_provider,
                 rate_provider=settings.rate_provider,
+                number_format=settings.number_format,
                 period_start_day=settings.period_start_day,
                 period_weekend_shift=settings.period_weekend_shift,
             )
