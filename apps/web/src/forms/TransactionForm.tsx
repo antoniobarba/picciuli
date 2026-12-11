@@ -1,13 +1,15 @@
 import { useMemo, useState } from 'react';
 import { unwrap } from '../api/client';
-import { useAccounts, useApiMutation, useCategories, useLoanSplit, useMoney, useSecurities } from '../api/queries';
+import { useAccounts, useApiMutation, useCategories, useLoanSplit, useMoney, useRecentUsage, useSecurities } from '../api/queries';
 import type { Account, Category, Schedule, Transaction } from '../api/types';
 import { DateField } from '../components/DateField';
 import { AmountField, FormDialog, SelectField, TextField, type Option } from '../components/forms';
-import { useConfirm } from '../components/feedback';
+import { useConfirm, useNotify } from '../components/feedback';
+import { CategoryChip } from '../components/ui';
 import { parseMoneyText } from '../lib/calc';
 import { todayDay, type Day } from '../lib/dates';
 import { isLoan } from '../lib/debts';
+import { isTouchScreen } from '../lib/device';
 import { byId, categoryTree, movesShares, transactionTitle } from '../lib/format';
 import {
   accountTarget,
@@ -69,11 +71,19 @@ export function categoryOptions(categories: readonly Category[]): Option<number>
   ];
 }
 
-/** The account a simple draft uses: the chosen one, or the first open account. */
-export function useSelectedAccount(draft: TransactionDraft): number | null {
+/**
+ * The account a simple draft uses: the chosen one, or the account used most
+ * recently (the quick-entry default), or the first open account. A split
+ * draft keeps the account its lines carry. Editing, duplicates and
+ * occurrences always bring an explicit account, so they never fall back.
+ */
+export function useSelectedAccount(draft: TransactionDraft, recentAccountId: number | null = null): number | null {
   const accounts = useAccounts(true).data ?? [];
+  const openId = (id: number | null): number | null =>
+    id === null || accounts.some((account) => account.id === id && !account.is_closed) ? id : null;
   const defaultAccount = accounts.find((account) => !account.is_closed)?.id ?? null;
-  return draft.accountId ?? (draft.kind !== 'split' ? defaultAccount : null);
+  if (draft.kind === 'split') return draft.accountId;
+  return draft.accountId ?? openId(recentAccountId) ?? defaultAccount;
 }
 
 export interface TransactionFieldsProps {
@@ -82,17 +92,31 @@ export interface TransactionFieldsProps {
   /** Accounts used by the edited splits stay selectable even when closed. */
   usedAccounts?: ReadonlySet<number>;
   dateLabel?: string;
+  /** The account used most recently, the quick-entry default for new simple drafts. */
+  recentAccountId?: number | null;
+  /** Frequent category ids, most used first, offered as quick chips; none hides the row. */
+  frequentCategoryIds?: readonly number[];
 }
 
 /** Kind tabs, date, amount, accounts, categories or split lines, description and notes. */
-export function TransactionFields({ draft, update, usedAccounts, dateLabel = 'Date' }: TransactionFieldsProps) {
+export function TransactionFields({
+  draft,
+  update,
+  usedAccounts,
+  dateLabel = 'Date',
+  recentAccountId,
+  frequentCategoryIds,
+}: TransactionFieldsProps) {
   const money = useMoney();
   const accounts = useAccounts(true).data ?? [];
   const categories = useCategories().data ?? [];
   const today = todayDay();
-  const selectedAccount = useSelectedAccount(draft);
+  const selectedAccount = useSelectedAccount(draft, recentAccountId ?? null);
   const accountChoices = accountOptions(accounts, usedAccounts ?? new Set());
   const categoryChoices = categoryOptions(categories);
+  const chips = (frequentCategoryIds ?? [])
+    .map((id) => categories.find((category) => category.id === id))
+    .filter((category): category is Category => category !== undefined);
 
   const switchKind = (kind: EntryKind) => {
     if (kind === draft.kind) return;
@@ -122,24 +146,49 @@ export function TransactionFields({ draft, update, usedAccounts, dateLabel = 'Da
       <div className="form-row">
         <DateField label={dateLabel} value={draft.date} onChange={(date) => update({ date })} today={today} />
         {draft.kind !== 'split' ? (
-          <AmountField label="Amount" value={draft.amount} onChange={(amount) => update({ amount })} data-autofocus />
+          <AmountField
+            label="Amount"
+            value={draft.amount}
+            onChange={(amount) => update({ amount })}
+            // A phone pad has no minus key, but an expense or income is typed as a positive number.
+            inputMode={isTouchScreen() ? 'decimal' : undefined}
+            data-autofocus
+          />
         ) : null}
       </div>
       {draft.kind === 'expense' || draft.kind === 'income' ? (
-        <div className="form-row">
-          <SelectField
-            label="Account"
-            value={selectedAccount}
-            options={accountChoices}
-            onChange={(value) => update({ accountId: value })}
-          />
-          <SelectField
-            label="Category"
-            value={draft.categoryId ?? NONE_ID}
-            options={categoryChoices}
-            onChange={(value) => update({ categoryId: value })}
-          />
-        </div>
+        <>
+          {chips.length > 0 ? (
+            <div className="category-chips" role="group" aria-label="Frequent categories">
+              {chips.map((category) => (
+                <button
+                  type="button"
+                  key={category.id}
+                  className={`chip${draft.categoryId === category.id ? ' active' : ''}`}
+                  aria-pressed={draft.categoryId === category.id}
+                  onClick={() => update({ categoryId: category.id })}
+                >
+                  <CategoryChip category={category} />
+                  {category.name}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          <div className="form-row">
+            <SelectField
+              label="Account"
+              value={selectedAccount}
+              options={accountChoices}
+              onChange={(value) => update({ accountId: value })}
+            />
+            <SelectField
+              label="Category"
+              value={draft.categoryId ?? NONE_ID}
+              options={categoryChoices}
+              onChange={(value) => update({ categoryId: value })}
+            />
+          </div>
+        </>
       ) : null}
       {draft.kind === 'transfer' ? (
         <div className="form-row">
@@ -196,7 +245,9 @@ export function TransactionForm({
 }: TransactionFormProps) {
   const money = useMoney();
   const confirm = useConfirm();
+  const notify = useNotify();
   const today = todayDay();
+  const recent = useRecentUsage(today);
 
   const [draft, setDraft] = useState<TransactionDraft>(() => {
     if (occurrence) return draftFromTransaction(templateTransaction(occurrence.schedule, occurrence.date), money);
@@ -209,7 +260,7 @@ export function TransactionForm({
     return emptyDraft(day, accountId ?? null);
   });
   const update = (changes: Partial<TransactionDraft>) => setDraft((current) => ({ ...current, ...changes }));
-  const selectedAccount = useSelectedAccount(draft);
+  const selectedAccount = useSelectedAccount(draft, recent.lastAccountId);
 
   const source = transaction ?? prefill ?? null;
   const used = useMemo(() => {
@@ -252,6 +303,14 @@ export function TransactionForm({
   );
 
   const submit = () => save.mutateAsync({ ...draft, accountId: selectedAccount });
+
+  // "Save & new" keeps the dialog open for the next entry: the date, the
+  // account and the category stay, what belonged to a single transaction goes.
+  const saveAndAnother = () => {
+    setDraft((current) => ({ ...current, amount: '', description: '', notes: '' }));
+    notify('Transaction saved', { kind: 'success' });
+  };
+  const canSaveAndNew = !transaction && !occurrence && (draft.kind === 'expense' || draft.kind === 'income');
 
   let secondary = null;
   if (occurrence) {
@@ -311,6 +370,7 @@ export function TransactionForm({
       title={title}
       onSubmit={submit}
       saveLabel={occurrence ? 'Record' : 'Save'}
+      secondarySave={canSaveAndNew ? { label: 'Save & new', onSaved: saveAndAnother } : undefined}
       wide={draft.kind === 'split'}
       secondary={secondary}
       help={
@@ -319,7 +379,13 @@ export function TransactionForm({
           : transactionHelp(draft.kind)
       }
     >
-      <TransactionFields draft={draft} update={update} usedAccounts={used} />
+      <TransactionFields
+        draft={draft}
+        update={update}
+        usedAccounts={used}
+        recentAccountId={recent.lastAccountId}
+        frequentCategoryIds={recent.frequentCategories.map((usage) => usage.categoryId)}
+      />
       {!occurrence && draft.kind === 'transfer' ? (
         <LoanSplitSuggestion
           draft={draft}

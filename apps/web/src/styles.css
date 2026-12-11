@@ -901,6 +901,40 @@ button {
   border-radius: 50%;
 }
 
+/* Quick entry: the tappable row of frequent categories above the category
+   select of the transaction form. The chips wrap on narrow screens rather
+   than hiding — picking a category is the point of the row. */
+
+.category-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 32px;
+  padding: 0.3rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 0.85rem;
+  font-weight: 550;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s;
+}
+
+.chip:hover {
+  background: var(--surface-2);
+}
+
+.chip.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
 .color-picker {
   display: flex;
   flex-wrap: wrap;

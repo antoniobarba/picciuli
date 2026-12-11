@@ -10,6 +10,7 @@ import {
 import { useMemo } from 'react';
 import type { Day } from '../lib/dates';
 import { MoneyFormat, NUMBER_FORMATS } from '../lib/money';
+import { deriveRecentUsage, type RecentUsage } from '../lib/recentUsage';
 import { applyMove, type Positioned } from '../lib/reorder';
 import { useDebounced } from '../lib/useDebounced';
 import { unwrap, type ApiClient } from './client';
@@ -365,6 +366,30 @@ export function useDebtPlan(body: DebtPlanIn, enabled = true) {
     placeholderData: keepPreviousData,
     enabled,
   });
+}
+
+/** How many of the newest transactions the quick-entry defaults look at. */
+const RECENT_USAGE_LIMIT = 200;
+
+/**
+ * The account used most recently and the most frequent categories, derived
+ * from the newest transactions of the book. Cached under its own key: the
+ * transaction form reads it whenever it opens, and a successful save
+ * invalidates it like the rest of the data.
+ */
+export function useRecentUsage(today: Day): RecentUsage {
+  const api = useApi();
+  const { data } = useQuery({
+    queryKey: ['recent-usage'],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/transactions', {
+          params: { query: { newest_first: true, limit: RECENT_USAGE_LIMIT } },
+        }),
+      ),
+    placeholderData: keepPreviousData,
+  });
+  return useMemo(() => deriveRecentUsage(data ?? [], today), [data, today]);
 }
 
 /** How a payment into a loan divides into interest and principal; disabled without an amount. */

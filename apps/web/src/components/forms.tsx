@@ -44,7 +44,11 @@ export function TextField({ label, value, onChange, hint, className, ...rest }: 
   );
 }
 
-/** Amounts can be negative, and phone number pads have no minus key, so this keeps the full keyboard. */
+/**
+ * Amounts can be negative, and phone number pads have no minus key, so this
+ * keeps the full keyboard; fields that only take positive amounts (a new
+ * expense, a budget) pass `inputMode="decimal"` for the phone's numeric pad.
+ */
 export function AmountField({ hint, onBlur, ...props }: InputProps) {
   // A text with an operator, such as `12.50+8.30`, is a calculator
   // expression: offer its result as a hint and replace it on blur. Plain
@@ -139,6 +143,12 @@ export interface FormDialogProps {
   danger?: boolean;
   /** Extra buttons on the left of the footer, e.g. Delete. */
   secondary?: ReactNode;
+  /** A second submit button left of Save ("Save & new"): saves like Save, then runs `onSaved` instead of closing. */
+  secondarySave?: {
+    label: string;
+    /** Runs after a successful save, in place of closing the dialog. */
+    onSaved: () => void;
+  };
   children: ReactNode;
 }
 
@@ -154,19 +164,21 @@ export function FormDialog({
   wide,
   danger,
   secondary,
+  secondarySave,
   children,
 }: FormDialogProps) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const submit = async (event?: FormEvent) => {
+  const submit = async (event?: FormEvent, afterSave?: () => void) => {
     event?.preventDefault();
     if (busy) return;
     setBusy(true);
     setError(null);
     try {
       await onSubmit();
-      onClose();
+      if (afterSave) afterSave();
+      else onClose();
     } catch (failure) {
       setError(errorMessage(failure));
     } finally {
@@ -201,6 +213,16 @@ export function FormDialog({
           <button type="button" className="button" onClick={onClose}>
             Cancel
           </button>
+          {secondarySave ? (
+            <button
+              type="button"
+              className="button"
+              disabled={busy}
+              onClick={() => void submit(undefined, secondarySave.onSaved)}
+            >
+              {busy ? busyLabel : secondarySave.label}
+            </button>
+          ) : null}
           <button type="submit" className={`button ${danger ? 'danger' : 'primary'}`} disabled={busy}>
             {busy ? busyLabel : saveLabel}
           </button>
