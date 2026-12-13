@@ -21,7 +21,7 @@ services:
       - postgres-data-home:/var/lib/postgresql/data
 
   cloudflared:
-    image: cloudflare/cloudflared:2025.11.1
+    image: cloudflare/cloudflared:2026.12.0
     restart: unless-stopped
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
