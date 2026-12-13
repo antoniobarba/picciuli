@@ -161,7 +161,7 @@ services:
   zitadel-login:
     <<: *hardening
     # Runs as the image's own non-root user (nextjs).
-    image: ghcr.io/zitadel/zitadel-login:v4.20.3@sha256:8f730428dfd65cd8979d07ef4e34a59d44978e956692b7dbbc3bba4e4abb4f92
+    image: ghcr.io/zitadel/zitadel-login:v4.22.0@sha256:15f547506223991daf840057ab5e220e528e53576a8ce01f7178902901250d8f
     mem_limit: 512m
     cpus: 1
     pids_limit: 256
