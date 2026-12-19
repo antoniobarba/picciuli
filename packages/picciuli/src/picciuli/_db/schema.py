@@ -30,7 +30,7 @@ from picciuli.errors import SchemaVersionError
 
 from .tables import Base, MetaRow
 
-SCHEMA_VERSION: Final = 11
+SCHEMA_VERSION: Final = 12
 """Version of the schema created by this library release."""
 
 MigrationStep = Callable[[Connection], None]
@@ -579,6 +579,15 @@ def _upgrade_10_to_11(connection: Connection) -> None:
         connection.exec_driver_sql(statement)
 
 
+# Schema version 12 adds the extra payment every month to the saved planner
+# state. Existing settings rows simply have no extra payment yet.
+def _upgrade_11_to_12(connection: Connection) -> None:
+    connection.exec_driver_sql(
+        "ALTER TABLE debt_plan_settings ADD COLUMN extra INTEGER NOT NULL "
+        "DEFAULT 0 CONSTRAINT ck_debt_plan_settings_extra CHECK (extra >= 0)"
+    )
+
+
 MIGRATIONS: Final[Mapping[int, MigrationStep]] = {
     1: _upgrade_1_to_2,
     2: _upgrade_2_to_3,
@@ -590,6 +599,7 @@ MIGRATIONS: Final[Mapping[int, MigrationStep]] = {
     8: _upgrade_8_to_9,
     9: _upgrade_9_to_10,
     10: _upgrade_10_to_11,
+    11: _upgrade_11_to_12,
 }
 """Upgrade steps keyed by the version they upgrade *from* (step `n` -> `n + 1`).
 

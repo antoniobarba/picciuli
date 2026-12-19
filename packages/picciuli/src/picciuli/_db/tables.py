@@ -18,6 +18,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -166,12 +167,16 @@ class DebtPlanSettingsRow(Base):
     __tablename__ = "debt_plan_settings"
     __table_args__ = (
         CheckConstraint("id = 1", name="ck_debt_plan_settings_singleton"),
+        CheckConstraint("extra >= 0", name="ck_debt_plan_settings_extra"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     # Minimum rate threshold, percent scaled by 10**8 (see picciuli._decimal.SCALE);
     # NULL leaves the threshold unset.
     min_rate: Mapped[int | None] = mapped_column(Integer)
+    # Extra payment every month, in minor units; zero when never set. The
+    # default matches the version 12 migration, which backfills old rows.
+    extra: Mapped[int] = mapped_column(Integer, server_default=text("0"))
 
 
 class DebtPlanIncludedRow(Base):

@@ -751,8 +751,9 @@ export interface paths {
          * Put Plan State
          * @description Save the payoff planner state, replacing everything saved before.
          *
-         *     The threshold, the included debts and the one-off payments are all
-         *     replaced at once; read the current state first to change part of it.
+         *     The threshold, the included debts, the one-off payments and the extra
+         *     payment every month are all replaced at once; read the current state
+         *     first to change part of it.
          */
         put: operations["put_plan_state_api_v1_debts_plan_state_put"];
         post?: never;
@@ -2169,6 +2170,12 @@ export interface components {
              * @default []
              */
             lump_sums: components["schemas"]["LumpSumIn"][];
+            /**
+             * Extra
+             * @description Extra payment every month.
+             * @default 0
+             */
+            extra: number;
         };
         /**
          * DebtPlanStateOut
@@ -2187,6 +2194,11 @@ export interface components {
             included_account_ids: number[] | null;
             /** Lump Sums */
             lump_sums: components["schemas"]["LumpSumOut"][];
+            /**
+             * Extra
+             * @description Extra payment every month.
+             */
+            extra: number;
         };
         /**
          * DebtStatusOut

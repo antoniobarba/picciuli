@@ -114,7 +114,7 @@ const routes = {
       charges_to_payoff: null,
     },
   ],
-  'GET /api/v1/debts/plan-state': { min_rate: null, included_account_ids: null, lump_sums: [] },
+  'GET /api/v1/debts/plan-state': { min_rate: null, included_account_ids: null, lump_sums: [], extra: 0 },
   'POST /api/v1/debts/plan': plan(40000, [2, 3]),
   'GET /api/v1/debts/3/payment-split': {
     account_id: 3,
@@ -169,6 +169,15 @@ describe('Debts screen', () => {
         include_account_ids: [2, 3],
       }),
     );
+    // The extra payment is saved with the other planner choices.
+    await waitFor(() =>
+      expect(requests.find((r) => r.path === '/api/v1/debts/plan-state' && r.method === 'PUT')?.body).toEqual({
+        min_rate: null,
+        included_account_ids: [2, 3],
+        lump_sums: [],
+        extra: 10000,
+      }),
+    );
   });
 
   it('shows the payoff order as cards next to the table', async () => {
@@ -213,6 +222,7 @@ describe('Debts screen', () => {
       min_rate: '5',
       included_account_ids: [2],
       lump_sums: [],
+      extra: 0,
     });
 
     // A cleared threshold checks everything again.
@@ -252,12 +262,14 @@ describe('Debts screen', () => {
         min_rate: '5',
         included_account_ids: [2],
         lump_sums: [{ date: '2099-06-01', amount: 50000 }],
+        extra: 10000,
       },
     });
     await screen.findByRole('region', { name: 'Mortgage' });
     expect(screen.getByLabelText('Leave out debts below (% a year)')).toHaveValue('5');
     expect(within(screen.getByRole('region', { name: 'Mortgage' })).getByRole('checkbox', { name: 'In the plan' })).not.toBeChecked();
     expect(screen.getByLabelText('Payment 1 amount')).toHaveValue('500.00');
+    expect(screen.getByLabelText('Extra amount')).toHaveValue('100.00');
     expect(screen.getByText(/minimum payments \(€45\.00 a month\)/)).toBeInTheDocument();
   });
 
@@ -278,6 +290,8 @@ describe('Debts screen', () => {
       included_account_ids: [2],
       // Past rows are dropped; the relative date is fixed to the day it means.
       lump_sums: [{ date: addDays(todayDay(), 30), amount: 50000 }],
+      // The extra payment was not remembered on the device before.
+      extra: 0,
     });
     expect(localStorage.getItem('picciuli-debts-min-rate:local')).toBeNull();
     expect(localStorage.getItem('picciuli-debts-lump-sums:local')).toBeNull();

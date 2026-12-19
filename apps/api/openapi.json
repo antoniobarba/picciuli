@@ -4840,7 +4840,7 @@
           "debts"
         ],
         "summary": "Put Plan State",
-        "description": "Save the payoff planner state, replacing everything saved before.\n\nThe threshold, the included debts and the one-off payments are all\nreplaced at once; read the current state first to change part of it.",
+        "description": "Save the payoff planner state, replacing everything saved before.\n\nThe threshold, the included debts, the one-off payments and the extra\npayment every month are all replaced at once; read the current state\nfirst to change part of it.",
         "operationId": "put_plan_state_api_v1_debts_plan_state_put",
         "requestBody": {
           "content": {
@@ -11820,6 +11820,14 @@
             "maxItems": 100,
             "title": "Lump Sums",
             "default": []
+          },
+          "extra": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Extra",
+            "description": "Extra payment every month.",
+            "default": 0
           }
         },
         "additionalProperties": false,
@@ -11862,13 +11870,19 @@
             },
             "type": "array",
             "title": "Lump Sums"
+          },
+          "extra": {
+            "type": "integer",
+            "title": "Extra",
+            "description": "Extra payment every month."
           }
         },
         "type": "object",
         "required": [
           "min_rate",
           "included_account_ids",
-          "lump_sums"
+          "lump_sums",
+          "extra"
         ],
         "title": "DebtPlanStateOut",
         "description": "The payoff planner state saved in the book, recalled on every device."

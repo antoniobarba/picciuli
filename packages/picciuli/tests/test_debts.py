@@ -713,11 +713,13 @@ def test_plan_state_saves_and_replaces(book: Book, card: Account) -> None:
         min_rate=Decimal("5.5"),
         included_account_ids=(loan.id, card.id),
         lump_sums=[LumpSum(d(1, 12), 50000), LumpSum(d(15, 2), 200)],
+        extra=5000,
     )
     assert saved == DebtPlanState(
         min_rate=Decimal("5.5"),
         included_account_ids=(card.id, loan.id),
         lump_sums=(LumpSum(d(1, 12), 50000), LumpSum(d(15, 2), 200)),
+        extra=5000,
     )
     # What is saved is what is recalled, on this book.
     assert book.debts.plan_state() == saved
@@ -745,6 +747,11 @@ def test_plan_state_validates(book: Book, card: Account) -> None:
         book.debts.save_plan_state(
             lump_sums=[LumpSum(d(1, 12), 100)] * 101,
         )
+    with pytest.raises(ValidationError, match="extra"):
+        book.debts.save_plan_state(extra=-1)
+    # No extra payment: zero is the default, and the plan runs on it.
+    assert book.debts.save_plan_state(extra=0).extra == 0
+    assert book.debts.plan_state().extra == 0
 
 
 # --- Import ------------------------------------------------------------------------

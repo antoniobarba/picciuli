@@ -242,6 +242,7 @@ def test_plan_state_saves_and_plans_selected(alice: TestClient) -> None:
         "min_rate": None,
         "included_account_ids": None,
         "lump_sums": [],
+        "extra": 0,
     }
 
     response = alice.put(
@@ -250,6 +251,7 @@ def test_plan_state_saves_and_plans_selected(alice: TestClient) -> None:
             "min_rate": "5",
             "included_account_ids": [card["id"]],
             "lump_sums": [{"date": "2026-06-01", "amount": 50000}],
+            "extra": 20000,
         },
     )
     assert response.status_code == 200, response.text
@@ -257,6 +259,7 @@ def test_plan_state_saves_and_plans_selected(alice: TestClient) -> None:
         "min_rate": "5",
         "included_account_ids": [card["id"]],
         "lump_sums": [{"date": "2026-06-01", "amount": 50000}],
+        "extra": 20000,
     }
     # Saved in the book, not the browser: it is recalled as it was saved.
     assert alice.get(url).json() == response.json()
@@ -273,8 +276,8 @@ def test_plan_state_saves_and_plans_selected(alice: TestClient) -> None:
     assert [d["account_id"] for d in plan["debts"]] == [card["id"]]
     assert plan["min_rate"] is None
 
-    # Saving replaces everything: the threshold and the lump sums are gone,
-    # and the selection comes back sorted by account id.
+    # Saving replaces everything: the threshold, the extra payment and the
+    # lump sums are gone, and the selection comes back sorted by account id.
     response = alice.put(
         url, json={"included_account_ids": [card["id"], mortgage["id"]]}
     )
@@ -282,6 +285,7 @@ def test_plan_state_saves_and_plans_selected(alice: TestClient) -> None:
         "min_rate": None,
         "included_account_ids": [mortgage["id"], card["id"]],
         "lump_sums": [],
+        "extra": 0,
     }
     both = alice.post(f"{API}/debts/plan", json={"today": "2025-01-31"}).json()["debts"]
     assert len(both) == 2
@@ -296,6 +300,7 @@ def test_plan_state_saves_and_plans_selected(alice: TestClient) -> None:
     # Malformed input is refused by pydantic before the service sees it.
     assert alice.put(url, json={"min_rate": "-1"}).status_code == 422
     assert alice.put(url, json={"included_account_ids": [0]}).status_code == 422
+    assert alice.put(url, json={"extra": -1}).status_code == 422
     assert (
         alice.put(
             url,

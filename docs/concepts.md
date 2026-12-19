@@ -221,9 +221,9 @@ out the debts with a lower rate, with their minimum payments: a cheap mortgage,
 for example, can be paid as agreed while the plan targets the expensive debts.
 [`plan_state`][picciuli.services.DebtService.plan_state] and
 [`save_plan_state`][picciuli.services.DebtService.save_plan_state] remember the
-planner's choices — the rate threshold, which debts are in the plan and the
-one-off lump sums — in the book itself, so any device recalls them next
-session.
+planner's choices — the rate threshold, which debts are in the plan, the
+one-off lump sums and the extra payment every month — in the book itself, so
+any device recalls them next session.
 
 A loan's fixed charges are paid every month it is still owed, as part of its
 payment, but do not reduce it: the forecasts and the plans report them apart

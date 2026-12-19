@@ -79,14 +79,16 @@ def get_plan_state(book: BookDep) -> DebtPlanStateOut:
 def put_plan_state(book: BookDep, body: DebtPlanStateIn) -> DebtPlanStateOut:
     """Save the payoff planner state, replacing everything saved before.
 
-    The threshold, the included debts and the one-off payments are all
-    replaced at once; read the current state first to change part of it.
+    The threshold, the included debts, the one-off payments and the extra
+    payment every month are all replaced at once; read the current state
+    first to change part of it.
     """
     return DebtPlanStateOut.model_validate(
         book.debts.save_plan_state(
             min_rate=body.min_rate,
             included_account_ids=body.included_account_ids,
             lump_sums=[LumpSum(item.date, item.amount) for item in body.lump_sums],
+            extra=body.extra,
         )
     )
 

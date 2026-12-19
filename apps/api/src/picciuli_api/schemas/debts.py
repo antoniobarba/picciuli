@@ -183,6 +183,9 @@ class DebtPlanStateIn(InputModel):
         description="The debts included in the plan; `null` saves no selection.",
     )
     lump_sums: list[LumpSumIn] = Field(default=[], max_length=MAX_LUMP_SUMS)
+    extra: NonNegativeAmount = Field(
+        default=0, description="Extra payment every month."
+    )
 
 
 class DebtPlanStateOut(OutputModel):
@@ -196,6 +199,7 @@ class DebtPlanStateOut(OutputModel):
         "state was never saved, so the selection is derived from `min_rate`.",
     )
     lump_sums: list[LumpSumOut]
+    extra: int = Field(description="Extra payment every month.")
 
 
 class LoanPaymentSplitOut(OutputModel):

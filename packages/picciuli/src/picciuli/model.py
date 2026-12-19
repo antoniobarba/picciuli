@@ -1539,11 +1539,13 @@ class DebtPlanState:
             when the planner state was never saved — user interfaces then
             derive the selection from `min_rate` themselves.
         lump_sums: The saved one-off payments, in the order they were added.
+        extra: The extra payment every month, on top of the minimum payments.
     """
 
     min_rate: Decimal | None = None
     included_account_ids: tuple[int, ...] | None = None
     lump_sums: tuple[LumpSum, ...] = ()
+    extra: int = 0
 
 
 @dataclass(frozen=True, slots=True)

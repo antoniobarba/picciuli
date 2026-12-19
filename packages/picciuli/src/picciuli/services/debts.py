@@ -741,9 +741,9 @@ class DebtService:
     confirmation (as recurring transactions that wait for it), forecasts when
     each debt is paid off, and simulates paying them off highest interest
     rate first (the avalanche method). The payoff planner state — the
-    interest-rate threshold, the debts to include and the one-off payments —
-    is saved in the book (`plan_state`, `save_plan_state`), so every device
-    recalls it.
+    interest-rate threshold, the debts to include, the one-off payments and
+    the extra payment every month — is saved in the book (`plan_state`,
+    `save_plan_state`), so every device recalls it.
     """
 
     def __init__(self, uow: UnitOfWork) -> None:
@@ -985,10 +985,10 @@ class DebtService:
         """Return the payoff planner state saved in the book.
 
         Returns:
-            The saved threshold, the included accounts (ascending by id)
-            and the saved one-off payments. `included_account_ids` is
-            `None` when the planner state was never saved; the other
-            fields are then empty.
+            The saved threshold, the included accounts (ascending by id),
+            the saved one-off payments and the extra payment every month.
+            `included_account_ids` is `None` when the planner state was
+            never saved; the other fields are then empty.
         """
         with self._uow.session() as session:
             settings = session.get(DebtPlanSettingsRow, 1)
@@ -1012,6 +1012,7 @@ class DebtService:
             ),
             included_account_ids=included,
             lump_sums=lumps,
+            extra=settings.extra,
         )
 
     def save_plan_state(
@@ -1020,12 +1021,13 @@ class DebtService:
         min_rate: Decimal | None = None,
         included_account_ids: Sequence[int] | None = None,
         lump_sums: Sequence[LumpSum] = (),
+        extra: int = 0,
     ) -> DebtPlanState:
         """Replace the payoff planner state saved in the book.
 
-        Everything is replaced at once: the previous threshold, selection
-        and one-off payments are dropped and the given ones stored, so a
-        client that read the state with
+        Everything is replaced at once: the previous threshold, selection,
+        one-off payments and extra payment are dropped and the given ones
+        stored, so a client that read the state with
         [`plan_state`][picciuli.services.DebtService.plan_state], changed
         part of it and sends the whole thing back, saves exactly what it
         shows. The saved state marks the planner as configured: user
@@ -1038,6 +1040,7 @@ class DebtService:
             included_account_ids: The accounts included in the plan, saved
                 ascending by id; `None` saves no selection.
             lump_sums: The one-off payments, at most 100.
+            extra: The extra payment every month (zero or positive).
 
         Returns:
             The state as now saved.
@@ -1051,6 +1054,7 @@ class DebtService:
         )
         included = tuple(sorted(_validated_included(included_account_ids) or ()))
         lumps = _validated_lumps(lump_sums)
+        monthly_extra = v.non_negative_amount(extra, "extra")
         scaled = None if threshold is None else to_scaled(threshold)
         with self._uow.session() as session:
             for account_id in included:
@@ -1059,9 +1063,12 @@ class DebtService:
             session.execute(delete(DebtPlanLumpSumRow))
             settings = session.get(DebtPlanSettingsRow, 1)
             if settings is None:
-                session.add(DebtPlanSettingsRow(id=1, min_rate=scaled))
+                session.add(
+                    DebtPlanSettingsRow(id=1, min_rate=scaled, extra=monthly_extra)
+                )
             else:
                 settings.min_rate = scaled
+                settings.extra = monthly_extra
             session.add_all(DebtPlanIncludedRow(account_id=i) for i in included)
             session.add_all(
                 DebtPlanLumpSumRow(date=day, amount=value) for day, value in lumps
@@ -1071,6 +1078,7 @@ class DebtService:
             min_rate=threshold,
             included_account_ids=included,
             lump_sums=tuple(LumpSum(day, value) for day, value in lumps),
+            extra=monthly_extra,
         )
 
     def loan_payment_split(

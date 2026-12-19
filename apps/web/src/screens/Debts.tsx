@@ -131,6 +131,7 @@ export function Debts() {
   const [minRateText, setMinRateText] = useState('');
   const [included, setIncluded] = useState<ReadonlySet<number> | null>(null);
   const [lumps, setLumps] = useState<LumpDraft[]>([]);
+  const [extraText, setExtraText] = useState('');
   const [dirty, setDirty] = useState(false);
   const [applied, setApplied] = useState<DebtPlanState | null>(null);
   const imported = useRef(false);
@@ -148,6 +149,7 @@ export function Debts() {
         min_rate: legacy.minRate,
         included_account_ids: selectionFromRate(list, legacy.minRate),
         lump_sums: legacy.lumpSums,
+        extra: 0,
       },
       { onSuccess: () => clearLegacyPlanner(owner) },
     );
@@ -164,6 +166,7 @@ export function Debts() {
     setMinRateText(state.min_rate ?? '');
     setIncluded(state.included_account_ids === null ? null : new Set(state.included_account_ids));
     setLumps(state.lump_sums.map((lump) => ({ date: lump.date, amount: money.plain(lump.amount) })));
+    setExtraText(state.extra > 0 ? money.plain(state.extra) : '');
   }
 
   let minRate: string | null = null;
@@ -173,6 +176,18 @@ export function Debts() {
   } catch (error) {
     if (!(error instanceof InputError)) throw error;
     minRateError = error.message;
+  }
+
+  // The extra payment as typed, in minor units; a malformed value counts
+  // as none, like a cleared threshold.
+  let extra = 0;
+  let extraError: string | null = null;
+  try {
+    const typed = extraText.trim() ? parseMoneyText(extraText, money) : 0;
+    if (typed < 0) throw new InputError('the extra payment cannot be negative');
+    extra = typed;
+  } catch (error) {
+    extraError = error instanceof Error ? error.message : String(error);
   }
 
   // Editing the threshold re-derives the checkboxes (checked = rate at or
@@ -206,6 +221,11 @@ export function Debts() {
     setDirty(true);
   };
 
+  const onExtraTextChange = (text: string) => {
+    setExtraText(text);
+    setDirty(true);
+  };
+
   // The selection as it stands: saved, or derived from the threshold.
   const checkedIds = included === null ? selectionFromRate(list, minRate) : [...included];
   const checkedSet = new Set(checkedIds);
@@ -219,6 +239,7 @@ export function Debts() {
     min_rate: minRate,
     included_account_ids: checkedIds,
     lump_sums: lumpSums(lumps, money, today),
+    extra,
   };
   const settledBody = useDebounced(dirty ? JSON.stringify(stateBody) : null, DEBOUNCE_MS);
   const savedJson = useRef<string | null>(null);
@@ -299,6 +320,10 @@ export function Debts() {
             debts={checked}
             lumps={lumps}
             onLumpsChange={onLumpsChange}
+            extraText={extraText}
+            onExtraTextChange={onExtraTextChange}
+            extra={extra}
+            extraError={extraError}
             money={money}
             today={today}
           />
@@ -467,32 +492,32 @@ function Planner({
   debts,
   lumps,
   onLumpsChange,
+  extraText,
+  onExtraTextChange,
+  extra,
+  extraError,
   money,
   today,
 }: {
   debts: readonly DebtStatus[];
   lumps: readonly LumpDraft[];
   onLumpsChange: (drafts: LumpDraft[]) => void;
+  /** The extra payment every month, as typed, held by the screen so it is saved. */
+  extraText: string;
+  onExtraTextChange: (text: string) => void;
+  /** The extra payment in minor units, or zero while `extraError` is set. */
+  extra: number;
+  extraError: string | null;
   money: MoneyFormat;
   today: Day;
 }) {
   const accounts = byId(useAccounts(true).data);
-  const [extraText, setExtraText] = useState('');
   const [rollover, setRollover] = useState<Rollover>('full');
   const [percentText, setPercentText] = useState('50');
   const budget = debts.reduce((sum, d) => sum + (d.owed ? (d.minimum_payment ?? 0) : 0), 0);
   const step = 10 ** money.digits;
   const sliderMax = Math.max(budget * 2, 500 * step);
 
-  let extra = 0;
-  let extraError: string | null = null;
-  try {
-    const typed = extraText.trim() ? parseMoneyText(extraText, money) : 0;
-    if (typed < 0) throw new InputError('the extra payment cannot be negative');
-    extra = typed;
-  } catch (error) {
-    extraError = error instanceof Error ? error.message : String(error);
-  }
   const percent = Number(percentText.replace(',', '.'));
   const latest = JSON.stringify({
     extra,
@@ -529,7 +554,7 @@ function Planner({
               max={sliderMax}
               step={step}
               value={Math.min(extra, sliderMax)}
-              onChange={(e) => setExtraText(money.plain(Number(e.target.value)))}
+              onChange={(e) => onExtraTextChange(money.plain(Number(e.target.value)))}
             />
             <input
               aria-label="Extra amount"
@@ -537,7 +562,7 @@ function Planner({
               inputMode="decimal"
               value={extraText}
               placeholder={money.plain(0)}
-              onChange={(e) => setExtraText(e.target.value)}
+              onChange={(e) => onExtraTextChange(e.target.value)}
             />
           </div>
           <div className="hint">
