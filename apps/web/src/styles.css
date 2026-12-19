@@ -1113,6 +1113,19 @@ input[type='range'] {
   pointer-events: none;
 }
 
+/* Safari on iOS has no showPicker() and only opens its date wheel from a
+   real tap on the input — a programmatic click on a hidden one does nothing.
+   On touch screens the invisible input therefore stretches over the calendar
+   icon (see DateField.tsx) and takes the tap itself. */
+.date-picker-touch {
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 40px;
+  height: auto;
+  pointer-events: auto;
+}
+
 .form-help {
   font-size: 0.85rem;
   color: var(--muted);

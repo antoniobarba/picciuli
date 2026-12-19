@@ -20,6 +20,10 @@ export interface DateFieldProps {
  */
 export function DateField({ label, value, onChange, today, placeholder, hint, autoFocus }: DateFieldProps) {
   const picker = useRef<HTMLInputElement>(null);
+  // Safari on iOS has no showPicker() and never opens its date wheel for a
+  // hidden input: there the input itself has to be the tap target, so it
+  // stretches over the icon instead of sitting invisibly behind it.
+  const touch = isTouchScreen();
   let resolved: Day | null = null;
   let invalid = false;
   if (value.trim()) {
@@ -74,7 +78,7 @@ export function DateField({ label, value, onChange, today, placeholder, hint, au
           <input
             ref={picker}
             type="date"
-            className="date-picker"
+            className={touch ? 'date-picker date-picker-touch' : 'date-picker'}
             tabIndex={-1}
             aria-hidden="true"
             value={resolved ?? ''}
