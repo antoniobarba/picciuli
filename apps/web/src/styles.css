@@ -2563,8 +2563,33 @@ input[type='range'] {
   justify-content: space-between;
 }
 
+/* Explicit columns keep the date, amount and remove button on one row; the
+   auto-fit default of .form-row wraps the button onto a row of its own in
+   the narrow planner column. When the panel is too narrow for two readable
+   fields the fields stack and the button stays beside them. */
 .lump-sum {
   align-items: end;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+}
+
+@media (max-width: 760px) {
+  .lump-sum {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .lump-sum > .field {
+    grid-column: 1;
+  }
+
+  .lump-sum > .field:nth-child(2) {
+    grid-row: 2;
+  }
+
+  .lump-sum > .icon-button {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    align-self: end;
+  }
 }
 
 .plan-results {
