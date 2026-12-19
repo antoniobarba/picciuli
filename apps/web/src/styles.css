@@ -2579,10 +2579,18 @@ input[type='range'] {
 /* Explicit columns keep the date, amount and remove button on one row; the
    auto-fit default of .form-row wraps the button onto a row of its own in
    the narrow planner column. When the panel is too narrow for two readable
-   fields the fields stack and the button stays beside them. */
+   fields the fields stack and the button stays beside them.
+   The fields align at the top — the date field carries a hint under its
+   input (the weekday preview) that the amount field lacks, so aligning the
+   cells at the end pushed the amount label and input out of line. The
+   remove button centres on the input row. */
 .lump-sum {
-  align-items: end;
+  align-items: start;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+}
+
+.lump-sum > .icon-button {
+  align-self: center;
 }
 
 @media (max-width: 760px) {
