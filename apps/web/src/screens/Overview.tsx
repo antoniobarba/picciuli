@@ -399,8 +399,9 @@ function PeriodPanel({
             <tr>
               <th>Category</th>
               <th className="num">Actual</th>
-              <th className="num">Budget</th>
-              <th className="num">Left</th>
+              {/* Phones: the budget columns fold away (.hide-sm) so the report button stays on screen. */}
+              <th className="num hide-sm">Budget</th>
+              <th className="num hide-sm">Left</th>
               <th className="actions">
                 <span className="sr-only">Report</span>
               </th>
@@ -437,8 +438,8 @@ function PeriodPanel({
                   <td className="num">
                     <Amount value={item.total} money={money} />
                   </td>
-                  <td className="num">{line ? money.amount(line.budget.amount) : ''}</td>
-                  <td className="num">{line ? <Amount value={line.remaining} money={money} /> : ''}</td>
+                  <td className="num hide-sm">{line ? money.amount(line.budget.amount) : ''}</td>
+                  <td className="num hide-sm">{line ? <Amount value={line.remaining} money={money} /> : ''}</td>
                   <td className="actions">
                     <ReportLink to={reportLink(summary.period.id, item.category)} name={item.category.name} />
                   </td>
@@ -453,8 +454,8 @@ function PeriodPanel({
                 <td className="num">
                   <Amount value={summary.uncategorized} money={money} />
                 </td>
-                <td />
-                <td />
+                <td className="hide-sm" />
+                <td className="hide-sm" />
                 <td className="actions">
                   <ReportLink to={reportLink(summary.period.id, null)} name="Uncategorized" />
                 </td>
@@ -469,8 +470,8 @@ function PeriodPanel({
                   <td className="num">
                     <Amount value={budgets.total_actual} money={money} bold />
                   </td>
-                  <td className="num bold">{money.amount(budgets.total_budget)}</td>
-                  <td className="num">
+                  <td className="num bold hide-sm">{money.amount(budgets.total_budget)}</td>
+                  <td className="num hide-sm">
                     <Amount value={budgets.total_remaining} money={money} bold />
                   </td>
                   <td />
@@ -481,8 +482,8 @@ function PeriodPanel({
                 <td className="num">
                   <Amount value={unbudgeted(summary, new Set(lines.keys()))} money={money} bold />
                 </td>
-                <td />
-                <td />
+                <td className="hide-sm" />
+                <td className="hide-sm" />
                 <td />
               </tr>
             </tfoot>
