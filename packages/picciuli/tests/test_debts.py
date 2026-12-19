@@ -16,6 +16,7 @@ from picciuli import (
     ConflictError,
     DebtCharge,
     DebtLinkKind,
+    DebtPlanState,
     DebtTerms,
     ExternalSplit,
     LumpSum,
@@ -671,6 +672,79 @@ def test_plans_pay_the_highest_rate_first(book: Book, checking: Account) -> None
     assert (nothing.debts, nothing.months, nothing.total_interest) == ((), (), 0)
     with pytest.raises(ValidationError, match="minimum rate"):
         book.debts.plan(min_rate=Decimal(-1))
+
+    only_loan = book.debts.plan(
+        include_account_ids=(loan.id,), extra=5000, today=d(16, 11)
+    )
+    assert [p.account_id for p in only_loan.debts] == [loan.id]
+    assert only_loan.monthly_budget == 15000
+    assert only_loan.min_rate is None
+    # An explicit selection ignores the rate threshold...
+    selected = book.debts.plan(
+        include_account_ids=(loan.id, card.id),
+        min_rate=Decimal(30),
+        today=d(16, 11),
+    )
+    assert [p.account_id for p in selected.debts] == [card.id, loan.id]
+    # ... and is intersected with what the book can actually plan: accounts
+    # without terms, without a balance owed or that do not exist are left out.
+    intersected = book.debts.plan(
+        include_account_ids=(loan.id, checking.id, 999), today=d(16, 11)
+    )
+    assert [p.account_id for p in intersected.debts] == [loan.id]
+    with pytest.raises(ValidationError, match="included account id"):
+        book.debts.plan(include_account_ids=(0,))
+    with pytest.raises(ValidationError, match="sequence"):
+        book.debts.plan(include_account_ids=str(loan.id))  # type: ignore[arg-type]
+
+
+# --- The saved planner state ------------------------------------------------------
+
+
+def test_plan_state_saves_and_replaces(book: Book, card: Account) -> None:
+    loan = book.accounts.create("Loan", AccountType.LOAN, opening_balance=-100000)
+    book.debts.set_terms(card.id, CARD_TERMS)
+    book.debts.set_terms(loan.id, DebtTerms(Decimal(5), payment=10000))
+
+    # Never saved: no selection, so interfaces derive it from the threshold.
+    assert book.debts.plan_state() == DebtPlanState()
+
+    saved = book.debts.save_plan_state(
+        min_rate=Decimal("5.5"),
+        included_account_ids=(loan.id, card.id),
+        lump_sums=[LumpSum(d(1, 12), 50000), LumpSum(d(15, 2), 200)],
+    )
+    assert saved == DebtPlanState(
+        min_rate=Decimal("5.5"),
+        included_account_ids=(card.id, loan.id),
+        lump_sums=(LumpSum(d(1, 12), 50000), LumpSum(d(15, 2), 200)),
+    )
+    # What is saved is what is recalled, on this book.
+    assert book.debts.plan_state() == saved
+
+    # Saving replaces everything, it does not merge.
+    replaced = book.debts.save_plan_state(included_account_ids=(card.id,))
+    assert replaced == DebtPlanState(included_account_ids=(card.id,))
+    assert book.debts.plan_state() == replaced
+
+
+def test_plan_state_validates(book: Book, card: Account) -> None:
+    with pytest.raises(ValidationError, match="minimum rate"):
+        book.debts.save_plan_state(min_rate=Decimal(-1))
+    with pytest.raises(ValidationError, match="minimum rate"):
+        book.debts.save_plan_state(min_rate=Decimal(1001))
+    with pytest.raises(ValidationError, match="included account id"):
+        book.debts.save_plan_state(included_account_ids=(1, 0))
+    with pytest.raises(NotFoundError, match="account 999 does not exist"):
+        book.debts.save_plan_state(included_account_ids=(999,))
+    with pytest.raises(ValidationError, match="LumpSum"):
+        book.debts.save_plan_state(lump_sums=["2026-01-01"])  # type: ignore[list-item]
+    with pytest.raises(ValidationError, match="greater than zero"):
+        book.debts.save_plan_state(lump_sums=[LumpSum(d(1, 12), 0)])
+    with pytest.raises(ValidationError, match="more than 100 lump sums"):
+        book.debts.save_plan_state(
+            lump_sums=[LumpSum(d(1, 12), 100)] * 101,
+        )
 
 
 # --- Import ------------------------------------------------------------------------

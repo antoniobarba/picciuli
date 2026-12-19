@@ -8,7 +8,7 @@ import datetime as dt
 from collections.abc import Sequence
 from decimal import Decimal
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session, aliased
 
 from picciuli import _calendar, _debt
@@ -24,6 +24,9 @@ from picciuli._db.tables import (
     AccountRow,
     CategoryRow,
     DebtChargeRow,
+    DebtPlanIncludedRow,
+    DebtPlanLumpSumRow,
+    DebtPlanSettingsRow,
     DebtTermsRow,
     ScheduleDebtRow,
     ScheduleRow,
@@ -43,6 +46,7 @@ from picciuli.model import (
     DebtLinkKind,
     DebtPayoff,
     DebtPlan,
+    DebtPlanState,
     DebtStatus,
     DebtTerms,
     ExternalSplit,
@@ -89,6 +93,33 @@ def _percent(value: object, field: str, upper: Decimal) -> Decimal:
     result = to_decimal(value, field)
     if not 0 <= result <= upper:
         raise ValidationError(f"{field} must be between 0 and {upper}")
+    return result
+
+
+def _validated_included(included: object) -> tuple[int, ...] | None:
+    """The account ids to plan, deduplicated in order, or `None` for none."""
+    if included is None:
+        return None
+    if isinstance(included, (str, bytes)) or not isinstance(included, Sequence):
+        raise ValidationError("included account ids must be a sequence of account ids")
+    return tuple(
+        dict.fromkeys(v.identifier(value, "included account id") for value in included)
+    )
+
+
+def _validated_lumps(lump_sums: object) -> builtins.list[tuple[dt.date, int]]:
+    """The plan's lump sums: at most `MAX_LUMP_SUMS`, dates and positive amounts."""
+    if isinstance(lump_sums, (str, bytes)) or not isinstance(lump_sums, Sequence):
+        raise ValidationError("lump sums must be a sequence of LumpSum")
+    if len(lump_sums) > MAX_LUMP_SUMS:
+        raise ValidationError(f"a plan cannot have more than {MAX_LUMP_SUMS} lump sums")
+    result = []
+    for index, lump in enumerate(lump_sums, start=1):
+        if not isinstance(lump, LumpSum):
+            raise ValidationError(f"lump sum {index} must be a LumpSum")
+        day = v.date(lump.date, f"lump sum {index} date")
+        value = v.positive_amount(lump.amount, f"lump sum {index} amount")
+        result.append((day, value))
     return result
 
 
@@ -709,7 +740,10 @@ class DebtService:
     proposes the interest charge and the minimum payment of credit cards for
     confirmation (as recurring transactions that wait for it), forecasts when
     each debt is paid off, and simulates paying them off highest interest
-    rate first (the avalanche method).
+    rate first (the avalanche method). The payoff planner state — the
+    interest-rate threshold, the debts to include and the one-off payments —
+    is saved in the book (`plan_state`, `save_plan_state`), so every device
+    recalls it.
     """
 
     def __init__(self, uow: UnitOfWork) -> None:
@@ -841,6 +875,7 @@ class DebtService:
         rollover: Rollover | str = Rollover.FULL,
         rollover_percent: Decimal | None = None,
         min_rate: Decimal | None = None,
+        include_account_ids: Sequence[int] | None = None,
         today: dt.date | None = None,
     ) -> DebtPlan:
         """Simulate paying off the open liabilities with terms and a balance owed.
@@ -857,6 +892,10 @@ class DebtService:
             min_rate: Leave out the debts whose annual interest rate (in
                 percent, 0 to 1000) is lower, with their minimum payments,
                 for example a cheap mortgage; `None` keeps every debt.
+                Ignored when `include_account_ids` is given.
+            include_account_ids: Plan exactly these accounts, intersected
+                with the open liabilities that have terms and a balance
+                owed; `None` plans every debt (subject to `min_rate`).
             today: The current day; defaults to the actual date. The plan
                 starts the following month.
 
@@ -865,8 +904,11 @@ class DebtService:
         """
         rollover = Rollover(_choice(rollover, Rollover))
         extra = v.non_negative_amount(extra, "extra")
+        selected = _validated_included(include_account_ids)
         threshold = (
-            None if min_rate is None else _percent(min_rate, "minimum rate", MAX_RATE)
+            None
+            if selected is not None or min_rate is None
+            else _percent(min_rate, "minimum rate", MAX_RATE)
         )
         percent = None
         if rollover is Rollover.PARTIAL:
@@ -879,18 +921,8 @@ class DebtService:
             raise ValidationError("a rollover percent needs a partial rollover")
         today = v.optional_date(today, "today") or dt.date.today()
         first = _next_month(today)
-        if isinstance(lump_sums, (str, bytes)) or not isinstance(lump_sums, Sequence):
-            raise ValidationError("lump sums must be a sequence of LumpSum")
-        if len(lump_sums) > MAX_LUMP_SUMS:
-            raise ValidationError(
-                f"a plan cannot have more than {MAX_LUMP_SUMS} lump sums"
-            )
         lumps: dict[int, int] = {}
-        for index, lump in enumerate(lump_sums, start=1):
-            if not isinstance(lump, LumpSum):
-                raise ValidationError(f"lump sum {index} must be a LumpSum")
-            day = v.date(lump.date, f"lump sum {index} date")
-            value = v.positive_amount(lump.amount, f"lump sum {index} amount")
+        for day, value in _validated_lumps(lump_sums):
             number = max(0, _calendar.month_index(day) - _calendar.month_index(first))
             lumps[number] = lumps.get(number, 0) + value
         with self._uow.session() as session:
@@ -900,9 +932,14 @@ class DebtService:
                 for row in _debt_rows(session)
                 if balances[row.id] < 0
             ]
-        debts = [
-            debt for debt in owing if threshold is None or debt.annual_rate >= threshold
-        ]
+        if selected is None:
+            debts = [
+                debt
+                for debt in owing
+                if threshold is None or debt.annual_rate >= threshold
+            ]
+        else:
+            debts = [debt for debt in owing if debt.id in selected]
         outcome = _debt.simulate(
             debts,
             first_month=first,
@@ -942,6 +979,98 @@ class DebtService:
             total_paid=sum(outcome.paid),
             total_charges=sum(outcome.charges),
             min_rate=threshold,
+        )
+
+    def plan_state(self) -> DebtPlanState:
+        """Return the payoff planner state saved in the book.
+
+        Returns:
+            The saved threshold, the included accounts (ascending by id)
+            and the saved one-off payments. `included_account_ids` is
+            `None` when the planner state was never saved; the other
+            fields are then empty.
+        """
+        with self._uow.session() as session:
+            settings = session.get(DebtPlanSettingsRow, 1)
+            if settings is None:
+                return DebtPlanState()
+            included = tuple(
+                row.account_id
+                for row in session.scalars(
+                    select(DebtPlanIncludedRow).order_by(DebtPlanIncludedRow.account_id)
+                )
+            )
+            lumps = tuple(
+                LumpSum(row.date, row.amount)
+                for row in session.scalars(
+                    select(DebtPlanLumpSumRow).order_by(DebtPlanLumpSumRow.id)
+                )
+            )
+        return DebtPlanState(
+            min_rate=(
+                None if settings.min_rate is None else from_scaled(settings.min_rate)
+            ),
+            included_account_ids=included,
+            lump_sums=lumps,
+        )
+
+    def save_plan_state(
+        self,
+        *,
+        min_rate: Decimal | None = None,
+        included_account_ids: Sequence[int] | None = None,
+        lump_sums: Sequence[LumpSum] = (),
+    ) -> DebtPlanState:
+        """Replace the payoff planner state saved in the book.
+
+        Everything is replaced at once: the previous threshold, selection
+        and one-off payments are dropped and the given ones stored, so a
+        client that read the state with
+        [`plan_state`][picciuli.services.DebtService.plan_state], changed
+        part of it and sends the whole thing back, saves exactly what it
+        shows. The saved state marks the planner as configured: user
+        interfaces recall it on every device instead of deriving the
+        selection from the threshold again.
+
+        Args:
+            min_rate: The interest-rate threshold in percent (0 to 1000);
+                `None` leaves no threshold.
+            included_account_ids: The accounts included in the plan, saved
+                ascending by id; `None` saves no selection.
+            lump_sums: The one-off payments, at most 100.
+
+        Returns:
+            The state as now saved.
+
+        Raises:
+            NotFoundError: If an included account does not exist.
+            ValidationError: If an argument is invalid.
+        """
+        threshold = (
+            None if min_rate is None else _percent(min_rate, "minimum rate", MAX_RATE)
+        )
+        included = tuple(sorted(_validated_included(included_account_ids) or ()))
+        lumps = _validated_lumps(lump_sums)
+        scaled = None if threshold is None else to_scaled(threshold)
+        with self._uow.session() as session:
+            for account_id in included:
+                get_row(session, AccountRow, account_id, "account")
+            session.execute(delete(DebtPlanIncludedRow))
+            session.execute(delete(DebtPlanLumpSumRow))
+            settings = session.get(DebtPlanSettingsRow, 1)
+            if settings is None:
+                session.add(DebtPlanSettingsRow(id=1, min_rate=scaled))
+            else:
+                settings.min_rate = scaled
+            session.add_all(DebtPlanIncludedRow(account_id=i) for i in included)
+            session.add_all(
+                DebtPlanLumpSumRow(date=day, amount=value) for day, value in lumps
+            )
+            session.flush()
+        return DebtPlanState(
+            min_rate=threshold,
+            included_account_ids=included,
+            lump_sums=tuple(LumpSum(day, value) for day, value in lumps),
         )
 
     def loan_payment_split(

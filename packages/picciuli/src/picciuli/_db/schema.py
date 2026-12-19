@@ -30,7 +30,7 @@ from picciuli.errors import SchemaVersionError
 
 from .tables import Base, MetaRow
 
-SCHEMA_VERSION: Final = 10
+SCHEMA_VERSION: Final = 11
 """Version of the schema created by this library release."""
 
 MigrationStep = Callable[[Connection], None]
@@ -547,6 +547,38 @@ def _upgrade_9_to_10(connection: Connection) -> None:
     )
 
 
+# Schema version 11 persists the state of the debt payoff planner: the
+# interest-rate threshold and the singleton marker row (`debt_plan_settings`),
+# the debts included in the plan (`debt_plan_included`) and the one-off
+# payments (`debt_plan_lump_sums`). It only creates new, empty tables:
+# planners simply have no saved state yet. Frozen like `_V2_DDL`.
+_V11_DDL: Final = (
+    """CREATE TABLE debt_plan_settings (
+	id INTEGER NOT NULL,
+	min_rate INTEGER,
+	PRIMARY KEY (id),
+	CONSTRAINT ck_debt_plan_settings_singleton CHECK (id = 1)
+)""",
+    """CREATE TABLE debt_plan_included (
+	account_id INTEGER NOT NULL,
+	PRIMARY KEY (account_id),
+	FOREIGN KEY(account_id) REFERENCES accounts (id) ON DELETE CASCADE
+)""",
+    """CREATE TABLE debt_plan_lump_sums (
+	id INTEGER NOT NULL,
+	date DATE NOT NULL,
+	amount INTEGER NOT NULL,
+	PRIMARY KEY (id),
+	CONSTRAINT ck_debt_plan_lump_sum_amount CHECK (amount > 0)
+)""",
+)
+
+
+def _upgrade_10_to_11(connection: Connection) -> None:
+    for statement in _V11_DDL:
+        connection.exec_driver_sql(statement)
+
+
 MIGRATIONS: Final[Mapping[int, MigrationStep]] = {
     1: _upgrade_1_to_2,
     2: _upgrade_2_to_3,
@@ -557,6 +589,7 @@ MIGRATIONS: Final[Mapping[int, MigrationStep]] = {
     7: _upgrade_7_to_8,
     8: _upgrade_8_to_9,
     9: _upgrade_9_to_10,
+    10: _upgrade_10_to_11,
 }
 """Upgrade steps keyed by the version they upgrade *from* (step `n` -> `n + 1`).
 
