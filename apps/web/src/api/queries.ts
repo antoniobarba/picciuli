@@ -15,7 +15,7 @@ import { applyMove, type Positioned } from '../lib/reorder';
 import { useDebounced } from '../lib/useDebounced';
 import { unwrap, type ApiClient } from './client';
 import { useApi } from './context';
-import type { DebtPlanIn, LatestPrice, Security } from './types';
+import type { DebtPlanIn, DebtPlanStateIn, LatestPrice, Security } from './types';
 
 /**
  * Every write can change balances, summaries and valuations everywhere, so a
@@ -366,6 +366,22 @@ export function useDebtPlan(body: DebtPlanIn, enabled = true) {
     placeholderData: keepPreviousData,
     enabled,
   });
+}
+
+/** The payoff planner state saved in the book: threshold, selection and one-off payments. */
+export function useDebtPlanState() {
+  const api = useApi();
+  return useQuery({
+    queryKey: ['debt-plan-state'],
+    queryFn: () => unwrap(api.GET('/api/v1/debts/plan-state')),
+  });
+}
+
+/** Replace the payoff planner state saved in the book. */
+export function useSaveDebtPlanState() {
+  return useApiMutation((api, body: DebtPlanStateIn) =>
+    unwrap(api.PUT('/api/v1/debts/plan-state', { body })),
+  );
 }
 
 /** How many of the newest transactions the quick-entry defaults look at. */

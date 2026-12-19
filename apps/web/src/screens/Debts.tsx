@@ -1,7 +1,24 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { useAccounts, useDebtPlan, useDebts, useMoney, useOccurrences, useSchedules } from '../api/queries';
-import type { Account, DebtPlan, DebtPlanIn, DebtStatus, Rollover } from '../api/types';
+import {
+  useAccounts,
+  useDebtPlan,
+  useDebtPlanState,
+  useDebts,
+  useMoney,
+  useOccurrences,
+  useSaveDebtPlanState,
+  useSchedules,
+} from '../api/queries';
+import type {
+  Account,
+  DebtPlan,
+  DebtPlanIn,
+  DebtPlanState,
+  DebtPlanStateIn,
+  DebtStatus,
+  Rollover,
+} from '../api/types';
 import { useEditors } from '../app/editors';
 import { useOptionalAuth } from '../auth/AuthProvider';
 import { DateField } from '../components/DateField';
@@ -12,17 +29,16 @@ import { LoanPaymentForm } from '../forms/DebtForms';
 import { parseMoneyText } from '../lib/calc';
 import { addDays, shortDate, todayDay, type Day } from '../lib/dates';
 import {
-  belowRate,
   byPayoffOrder,
   durationLabel,
   isCard,
   isLoan,
-  lumpsToStore,
   MAX_LUMP_SUMS,
   parseMinRate,
   payoffLabel,
   restoreLumps,
   ROLLOVER_CHOICES,
+  selectionFromRate,
   type LumpDraft,
 } from '../lib/debts';
 import { ACCOUNT_TYPE_LABELS, byId } from '../lib/format';
@@ -30,11 +46,10 @@ import { InputError, parseDate, positiveAmount } from '../lib/forms';
 import type { MoneyFormat } from '../lib/money';
 import { useDebounced } from '../lib/useDebounced';
 import { useHotkeys } from '../lib/useHotkeys';
-import { useStoredState } from '../lib/useStoredState';
 
 /** Days ahead in which proposed card charges and payments are shown. */
 const CARD_DAYS = 45;
-/** Wait after the last change of the extra payment before planning again. */
+/** Wait after the last change before planning or saving again. */
 const DEBOUNCE_MS = 300;
 
 type Dialog = { kind: 'terms'; account: Account } | { kind: 'payment'; account: Account | null } | null;
@@ -52,23 +67,104 @@ function lumpSums(drafts: readonly LumpDraft[], money: MoneyFormat, today: Day):
   return result;
 }
 
-/** Where the planner choices of `owner` are remembered on this device. */
-function storageKey(name: string, owner: string): string {
+/** A planner choice remembered on this device before the state moved to the database. */
+function legacyKey(name: string, owner: string): string {
   return `picciuli-debts-${name}:${owner}`;
 }
 
-function restoreText(stored: unknown): string {
-  return typeof stored === 'string' ? stored : '';
+function readLegacy(key: string): unknown {
+  try {
+    const text = window.localStorage.getItem(key);
+    return text === null ? undefined : JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The planner choices remembered on this device under the old keys, or `null`
+ * when there are none. Relative one-off dates are fixed to the day they mean
+ * now and past or malformed rows are dropped, as when they were stored.
+ */
+function readLegacyPlanner(
+  owner: string,
+  money: MoneyFormat,
+  today: Day,
+): { minRate: string | null; lumpSums: DebtPlanStateIn['lump_sums'] } | null {
+  const rateText = readLegacy(legacyKey('min-rate', owner));
+  const storedLumps = readLegacy(legacyKey('lump-sums', owner));
+  if (rateText === undefined && storedLumps === undefined) return null;
+  let minRate: string | null = null;
+  if (typeof rateText === 'string') {
+    try {
+      minRate = parseMinRate(rateText);
+    } catch (error) {
+      if (!(error instanceof InputError)) throw error;
+    }
+  }
+  return { minRate, lumpSums: lumpSums(restoreLumps(storedLumps, today), money, today) };
+}
+
+function clearLegacyPlanner(owner: string): void {
+  for (const name of ['min-rate', 'lump-sums']) {
+    try {
+      window.localStorage.removeItem(legacyKey(name, owner));
+    } catch {
+      // Not removable: the keys are simply ignored from now on.
+    }
+  }
 }
 
 export function Debts() {
   const money = useMoney();
   const today = todayDay();
   const debts = useDebts(today);
+  const planState = useDebtPlanState();
+  const saveState = useSaveDebtPlanState();
   const [dialog, setDialog] = useState<Dialog>(null);
   const owner = useOptionalAuth()?.user?.profile.sub ?? 'local';
-  const [minRateText, setMinRateText] = useStoredState(storageKey('min-rate', owner), restoreText);
   const list = useMemo(() => [...(debts.data ?? [])].sort(byPayoffOrder), [debts.data]);
+
+  // The planner choices: seeded from the state saved in the book, edited
+  // here and saved back (debounced). `included === null` while nothing is
+  // saved: the checkboxes are derived from the threshold instead.
+  const [minRateText, setMinRateText] = useState('');
+  const [included, setIncluded] = useState<ReadonlySet<number> | null>(null);
+  const [lumps, setLumps] = useState<LumpDraft[]>([]);
+  const [dirty, setDirty] = useState(false);
+  const [applied, setApplied] = useState<DebtPlanState | null>(null);
+  const imported = useRef(false);
+
+  // One-time import of the choices remembered on this device before the
+  // planner state moved to the database: derive the selection from the
+  // stored threshold, save it and clear the old keys once it is saved.
+  const legacy = useMemo(() => readLegacyPlanner(owner, money, today), [owner, money, today]);
+  useEffect(() => {
+    if (imported.current || !planState.data || !debts.data || legacy === null) return;
+    if (planState.data.included_account_ids !== null) return;
+    imported.current = true;
+    saveState.mutate(
+      {
+        min_rate: legacy.minRate,
+        included_account_ids: selectionFromRate(list, legacy.minRate),
+        lump_sums: legacy.lumpSums,
+      },
+      { onSuccess: () => clearLegacyPlanner(owner) },
+    );
+    // The refetch after the PUT recalls what was imported and seeds below.
+  }, [planState.data, debts.data, legacy, list, saveState, owner]);
+
+  // Seed the editors from the state saved in the book once it has arrived,
+  // and never over edits that have not been saved yet. While nothing is
+  // saved the defaults show (threshold empty, everything in the plan); the
+  // import's refetch then recalls the imported values the same way.
+  const state = planState.data;
+  if (state && !dirty && applied !== state) {
+    setApplied(state);
+    setMinRateText(state.min_rate ?? '');
+    setIncluded(state.included_account_ids === null ? null : new Set(state.included_account_ids));
+    setLumps(state.lump_sums.map((lump) => ({ date: lump.date, amount: money.plain(lump.amount) })));
+  }
 
   let minRate: string | null = null;
   let minRateError: string | null = null;
@@ -78,8 +174,60 @@ export function Debts() {
     if (!(error instanceof InputError)) throw error;
     minRateError = error.message;
   }
-  const shown = list.filter((debt) => !belowRate(debt, minRate));
-  const hidden = list.filter((debt) => belowRate(debt, minRate));
+
+  // Editing the threshold re-derives the checkboxes (checked = rate at or
+  // above it; a cleared field checks everything); manual ticks override.
+  const onThresholdChange = (text: string) => {
+    setMinRateText(text);
+    let threshold: string | null;
+    try {
+      threshold = parseMinRate(text);
+    } catch (error) {
+      if (!(error instanceof InputError)) throw error;
+      return;
+    }
+    setIncluded(new Set(selectionFromRate(list, threshold)));
+    setDirty(true);
+  };
+
+  const toggleIncluded = (id: number) => {
+    const next = new Set(included ?? selectionFromRate(list, minRate));
+    if (next.has(id)) {
+      next.delete(id);
+    } else {
+      next.add(id);
+    }
+    setIncluded(next);
+    setDirty(true);
+  };
+
+  const onLumpsChange = (drafts: LumpDraft[]) => {
+    setLumps(drafts);
+    setDirty(true);
+  };
+
+  // The selection as it stands: saved, or derived from the threshold.
+  const checkedIds = included === null ? selectionFromRate(list, minRate) : [...included];
+  const checkedSet = new Set(checkedIds);
+  const checked = list.filter((debt) => checkedSet.has(debt.account.id));
+  const unchecked = list.filter((debt) => !checkedSet.has(debt.account.id));
+
+  // The saved state as it would be now: relative one-off dates are fixed to
+  // the day they mean, and incomplete rows are left out. Debounced as text,
+  // so an unchanged body does not restart the timer.
+  const stateBody: DebtPlanStateIn = {
+    min_rate: minRate,
+    included_account_ids: checkedIds,
+    lump_sums: lumpSums(lumps, money, today),
+  };
+  const settledBody = useDebounced(dirty ? JSON.stringify(stateBody) : null, DEBOUNCE_MS);
+  const savedJson = useRef<string | null>(null);
+  useEffect(() => {
+    if (!settledBody || settledBody === savedJson.current) return;
+    savedJson.current = settledBody;
+    // `dirty` stays set: the saved echo must not re-seed over the editors.
+    saveState.mutate(JSON.parse(settledBody) as DebtPlanStateIn);
+  }, [settledBody, saveState]);
 
   useHotkeys({ p: () => setDialog({ kind: 'payment', account: null }) });
 
@@ -106,7 +254,7 @@ export function Debts() {
       ) : (
         <>
           <section className="card debt-overview" aria-label="Debts overview">
-            <DebtTotals debts={shown} money={money} />
+            <DebtTotals debts={checked} money={money} />
             <div className="debt-filter">
               <label className="inline-field">
                 Leave out debts below
@@ -115,7 +263,7 @@ export function Debts() {
                   inputMode="decimal"
                   placeholder="0"
                   value={minRateText}
-                  onChange={(e) => setMinRateText(e.target.value)}
+                  onChange={(e) => onThresholdChange(e.target.value)}
                   aria-label="Leave out debts below (% a year)"
                   aria-invalid={minRateError !== null}
                 />
@@ -123,33 +271,37 @@ export function Debts() {
               </label>
               {minRateError ? (
                 <span className="small negative">{minRateError}</span>
-              ) : hidden.length ? (
+              ) : unchecked.length ? (
                 <span className="small muted">
-                  {hidden.length} left out of the list and the plan:{' '}
-                  {hidden.map((debt) => `${debt.account.name} (${debt.account.debt_terms?.annual_rate}%)`).join(', ')}
+                  {unchecked.length} not in the plan:{' '}
+                  {unchecked.map((debt) => `${debt.account.name} (${debt.account.debt_terms?.annual_rate}%)`).join(', ')}
                 </span>
               ) : (
                 <span className="small muted">Cheap debts, such as a mortgage, can be left out of the plan.</span>
               )}
             </div>
           </section>
-          {shown.length ? (
-            <div className="debt-grid">
-              {shown.map((debt) => (
-                <DebtCard
-                  key={debt.account.id}
-                  debt={debt}
-                  money={money}
-                  today={today}
-                  onEdit={() => setDialog({ kind: 'terms', account: debt.account })}
-                  onPay={() => setDialog({ kind: 'payment', account: debt.account })}
-                />
-              ))}
-            </div>
-          ) : (
-            <Empty>Every debt has an interest rate below {minRate}% a year.</Empty>
-          )}
-          <Planner debts={shown} minRate={minRate} owner={owner} money={money} today={today} />
+          <div className="debt-grid">
+            {list.map((debt) => (
+              <DebtCard
+                key={debt.account.id}
+                debt={debt}
+                money={money}
+                today={today}
+                included={checkedIds.includes(debt.account.id)}
+                onToggleIncluded={() => toggleIncluded(debt.account.id)}
+                onEdit={() => setDialog({ kind: 'terms', account: debt.account })}
+                onPay={() => setDialog({ kind: 'payment', account: debt.account })}
+              />
+            ))}
+          </div>
+          <Planner
+            debts={checked}
+            lumps={lumps}
+            onLumpsChange={onLumpsChange}
+            money={money}
+            today={today}
+          />
         </>
       )}
       {dialog?.kind === 'terms' ? <AccountForm account={dialog.account} onClose={() => setDialog(null)} /> : null}
@@ -190,12 +342,16 @@ function DebtCard({
   debt,
   money,
   today,
+  included,
+  onToggleIncluded,
   onEdit,
   onPay,
 }: {
   debt: DebtStatus;
   money: MoneyFormat;
   today: Day;
+  included: boolean;
+  onToggleIncluded: () => void;
   onEdit: () => void;
   onPay: () => void;
 }) {
@@ -213,7 +369,7 @@ function DebtCard({
   const utilization = card && terms.credit_limit ? debt.owed / terms.credit_limit : null;
 
   return (
-    <section className="card debt-card" aria-label={account.name}>
+    <section className={`card debt-card${included ? '' : ' outside'}`} aria-label={account.name}>
       <div className="card-header">
         <h2>
           {account.name} <small>{ACCOUNT_TYPE_LABELS[account.type]}</small>
@@ -222,6 +378,10 @@ function DebtCard({
           <Amount value={-debt.owed} money={money} bold />
         </span>
       </div>
+      <label className="switch debt-plan-toggle">
+        <input type="checkbox" checked={included} onChange={onToggleIncluded} />
+        In the plan
+      </label>
       <dl className="facts debt-facts">
         <dt>Interest</dt>
         <dd>{terms.annual_rate}% a year</dd>
@@ -305,14 +465,14 @@ function DebtCard({
 
 function Planner({
   debts,
-  minRate,
-  owner,
+  lumps,
+  onLumpsChange,
   money,
   today,
 }: {
   debts: readonly DebtStatus[];
-  minRate: string | null;
-  owner: string;
+  lumps: readonly LumpDraft[];
+  onLumpsChange: (drafts: LumpDraft[]) => void;
   money: MoneyFormat;
   today: Day;
 }) {
@@ -320,11 +480,6 @@ function Planner({
   const [extraText, setExtraText] = useState('');
   const [rollover, setRollover] = useState<Rollover>('full');
   const [percentText, setPercentText] = useState('50');
-  const [lumps, setLumps] = useStoredState(
-    storageKey('lump-sums', owner),
-    (stored) => restoreLumps(stored, today),
-    (drafts) => lumpsToStore(drafts, today),
-  );
   const budget = debts.reduce((sum, d) => sum + (d.owed ? (d.minimum_payment ?? 0) : 0), 0);
   const step = 10 ** money.digits;
   const sliderMax = Math.max(budget * 2, 500 * step);
@@ -344,7 +499,7 @@ function Planner({
     rollover,
     rollover_percent: rollover === 'partial' && percent >= 0 && percent <= 100 ? String(percent) : null,
     lump_sums: lumpSums(lumps, money, today),
-    min_rate: minRate,
+    include_account_ids: debts.map((debt) => debt.account.id),
     today,
   } satisfies DebtPlanIn);
   const settled = useDebounced(latest, DEBOUNCE_MS);
@@ -433,7 +588,7 @@ function Planner({
               type="button"
               className="button small"
               disabled={lumps.length >= MAX_LUMP_SUMS}
-              onClick={() => setLumps([...lumps, { date: addDays(today, 30), amount: '' }])}
+              onClick={() => onLumpsChange([...lumps, { date: addDays(today, 30), amount: '' }])}
             >
               + Add
             </button>
@@ -443,19 +598,19 @@ function Planner({
               <DateField
                 label={`Payment ${index + 1} date`}
                 value={lump.date}
-                onChange={(date) => setLumps(lumps.map((l, i) => (i === index ? { ...l, date } : l)))}
+                onChange={(date) => onLumpsChange(lumps.map((l, i) => (i === index ? { ...l, date } : l)))}
                 today={today}
               />
               <AmountField
                 label={`Payment ${index + 1} amount`}
                 value={lump.amount}
-                onChange={(amount) => setLumps(lumps.map((l, i) => (i === index ? { ...l, amount } : l)))}
+                onChange={(amount) => onLumpsChange(lumps.map((l, i) => (i === index ? { ...l, amount } : l)))}
               />
               <button
                 type="button"
                 className="icon-button"
                 aria-label={`Remove payment ${index + 1}`}
-                onClick={() => setLumps(lumps.filter((_, i) => i !== index))}
+                onClick={() => onLumpsChange(lumps.filter((_, i) => i !== index))}
               >
                 ✕
               </button>

@@ -7,6 +7,7 @@ import { EditorsProvider } from '../app/editors';
 import { AccountForm } from '../forms/AccountForm';
 import { DebtOccurrenceForm } from '../forms/DebtForms';
 import { TransactionForm } from '../forms/TransactionForm';
+import { addDays, todayDay } from '../lib/dates';
 import { renderWithApi } from '../test/render';
 import { Debts } from './Debts';
 
@@ -113,6 +114,7 @@ const routes = {
       charges_to_payoff: null,
     },
   ],
+  'GET /api/v1/debts/plan-state': { min_rate: null, included_account_ids: null, lump_sums: [] },
   'POST /api/v1/debts/plan': plan(40000, [2, 3]),
   'GET /api/v1/debts/3/payment-split': {
     account_id: 3,
@@ -128,14 +130,14 @@ const routes = {
 describe('Debts screen', () => {
   beforeEach(() => localStorage.clear());
 
-  function renderDebts() {
+  function renderDebts(extra: Record<string, unknown> = {}) {
     return renderWithApi(
       <MemoryRouter>
         <EditorsProvider>
           <Debts />
         </EditorsProvider>
       </MemoryRouter>,
-      routes,
+      { ...routes, ...extra },
     );
   }
 
@@ -164,7 +166,7 @@ describe('Debts screen', () => {
         rollover: 'none',
         rollover_percent: null,
         lump_sums: [],
-        min_rate: null,
+        include_account_ids: [2, 3],
       }),
     );
   });
@@ -187,42 +189,98 @@ describe('Debts screen', () => {
     expect(items[1]).toHaveTextContent('Jun 2028');
   });
 
-  it('leaves out the debts below a rate and remembers it with the one-off payments', async () => {
+  it('checks the debts at or above a rate and saves the planner state', async () => {
     const user = userEvent.setup();
-    const first = renderDebts();
-    await screen.findByRole('region', { name: 'Mortgage' });
+    const { requests } = renderDebts();
+    const visaCard = await screen.findByRole('region', { name: 'Visa' });
+    const mortgageCard = screen.getByRole('region', { name: 'Mortgage' });
+    expect(within(visaCard).getByRole('checkbox', { name: 'In the plan' })).toBeChecked();
+    expect(within(mortgageCard).getByRole('checkbox', { name: 'In the plan' })).toBeChecked();
+
     await user.type(screen.getByLabelText('Leave out debts below (% a year)'), '5');
-    expect(screen.queryByRole('region', { name: 'Mortgage' })).not.toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Visa' })).toBeInTheDocument();
-    expect(screen.getByText(/1 left out of the list and the plan: Mortgage \(3%\)/)).toBeInTheDocument();
-    expect(screen.getByText(/minimum payments \(€45\.00 a month\)/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: '+ Add' }));
-    await user.clear(screen.getByLabelText('Payment 1 date'));
-    await user.type(screen.getByLabelText('Payment 1 date'), '2099-06-01');
-    await user.type(screen.getByLabelText('Payment 1 amount'), '500');
+    // The card stays, dimmed and out of the plan; the tick can be found.
+    expect(within(mortgageCard).getByRole('checkbox', { name: 'In the plan' })).not.toBeChecked();
+    expect(screen.getByText(/1 not in the plan: Mortgage \(3%\)/)).toBeInTheDocument();
     await waitFor(() =>
-      expect(first.requests.filter((r) => r.path === '/api/v1/debts/plan').at(-1)?.body).toMatchObject({
-        min_rate: '5',
-        lump_sums: [{ date: '2099-06-01', amount: 50000 }],
+      expect(requests.filter((r) => r.path === '/api/v1/debts/plan').at(-1)?.body).toMatchObject({
+        include_account_ids: [2],
       }),
     );
-    first.unmount();
-
-    const second = renderDebts();
-    await screen.findByRole('region', { name: 'Visa' });
-    expect(screen.getByLabelText('Leave out debts below (% a year)')).toHaveValue('5');
-    expect(screen.queryByRole('region', { name: 'Mortgage' })).not.toBeInTheDocument();
-    expect(screen.getByLabelText('Payment 1 amount')).toHaveValue('500');
     await waitFor(() =>
-      expect(second.requests.filter((r) => r.path === '/api/v1/debts/plan').at(-1)?.body).toMatchObject({
-        min_rate: '5',
-        lump_sums: [{ date: '2099-06-01', amount: 50000 }],
-      }),
+      expect(requests.filter((r) => r.path === '/api/v1/debts/plan-state' && r.method === 'PUT')).toHaveLength(1),
     );
+    expect(requests.find((r) => r.path === '/api/v1/debts/plan-state' && r.method === 'PUT')?.body).toEqual({
+      min_rate: '5',
+      included_account_ids: [2],
+      lump_sums: [],
+    });
 
+    // A cleared threshold checks everything again.
     await user.clear(screen.getByLabelText('Leave out debts below (% a year)'));
-    await user.type(screen.getByLabelText('Leave out debts below (% a year)'), 'abc');
-    expect(screen.getByRole('region', { name: 'Mortgage' })).toBeInTheDocument();
+    expect(within(mortgageCard).getByRole('checkbox', { name: 'In the plan' })).toBeChecked();
+    await waitFor(() =>
+      expect(requests.filter((r) => r.path === '/api/v1/debts/plan').at(-1)?.body).toMatchObject({
+        include_account_ids: [2, 3],
+      }),
+    );
+  });
+
+  it('ticks and unticks individual debts by hand', async () => {
+    const user = userEvent.setup();
+    const { requests } = renderDebts();
+    await screen.findByRole('region', { name: 'Mortgage' });
+
+    await user.click(within(screen.getByRole('region', { name: 'Mortgage' })).getByRole('checkbox', { name: 'In the plan' }));
+    expect(within(screen.getByRole('region', { name: 'Mortgage' })).getByRole('checkbox', { name: 'In the plan' })).not.toBeChecked();
+    expect(screen.getByText(/1 not in the plan: Mortgage \(3%\)/)).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Debts overview' })).toHaveTextContent('1 debt, owing -€1,500.00');
+
+    // Manual ticks override the threshold: with none typed, everything else stays in.
+    await user.type(screen.getByLabelText('Leave out debts below (% a year)'), '5');
+    expect(within(screen.getByRole('region', { name: 'Mortgage' })).getByRole('checkbox', { name: 'In the plan' })).not.toBeChecked();
+    expect(within(screen.getByRole('region', { name: 'Visa' })).getByRole('checkbox', { name: 'In the plan' })).toBeChecked();
+    await waitFor(() =>
+      expect(requests.filter((r) => r.path === '/api/v1/debts/plan').at(-1)?.body).toMatchObject({
+        include_account_ids: [2],
+      }),
+    );
+  });
+
+  it('recalls the planner state saved in the book', async () => {
+    renderDebts({
+      'GET /api/v1/debts/plan-state': {
+        min_rate: '5',
+        included_account_ids: [2],
+        lump_sums: [{ date: '2099-06-01', amount: 50000 }],
+      },
+    });
+    await screen.findByRole('region', { name: 'Mortgage' });
+    expect(screen.getByLabelText('Leave out debts below (% a year)')).toHaveValue('5');
+    expect(within(screen.getByRole('region', { name: 'Mortgage' })).getByRole('checkbox', { name: 'In the plan' })).not.toBeChecked();
+    expect(screen.getByLabelText('Payment 1 amount')).toHaveValue('500.00');
+    expect(screen.getByText(/minimum payments \(€45\.00 a month\)/)).toBeInTheDocument();
+  });
+
+  it('imports the choices remembered on this device once, then forgets them', async () => {
+    localStorage.setItem('picciuli-debts-min-rate:local', '"5"');
+    localStorage.setItem(
+      'picciuli-debts-lump-sums:local',
+      JSON.stringify([{ date: '+30', amount: '500' }, { date: '2020-01-01', amount: '9' }]),
+    );
+    const { requests } = renderDebts();
+    await screen.findByRole('region', { name: 'Mortgage' });
+    await waitFor(() =>
+      expect(requests.filter((r) => r.path === '/api/v1/debts/plan-state' && r.method === 'PUT')).toHaveLength(1),
+    );
+    expect(requests.find((r) => r.path === '/api/v1/debts/plan-state' && r.method === 'PUT')?.body).toEqual({
+      min_rate: '5',
+      // Derived from the stored threshold: only the Visa is at or above 5%.
+      included_account_ids: [2],
+      // Past rows are dropped; the relative date is fixed to the day it means.
+      lump_sums: [{ date: addDays(todayDay(), 30), amount: 50000 }],
+    });
+    expect(localStorage.getItem('picciuli-debts-min-rate:local')).toBeNull();
+    expect(localStorage.getItem('picciuli-debts-lump-sums:local')).toBeNull();
   });
 });
 

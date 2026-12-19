@@ -732,6 +732,36 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/debts/plan-state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Plan State
+         * @description The payoff planner state saved in the book.
+         *
+         *     `included_account_ids` is `null` when the planner state was never
+         *     saved; the selection is then derived from `min_rate` by the client.
+         */
+        get: operations["get_plan_state_api_v1_debts_plan_state_get"];
+        /**
+         * Put Plan State
+         * @description Save the payoff planner state, replacing everything saved before.
+         *
+         *     The threshold, the included debts and the one-off payments are all
+         *     replaced at once; read the current state first to change part of it.
+         */
+        put: operations["put_plan_state_api_v1_debts_plan_state_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/debts/{account_id}/payment-split": {
         parameters: {
             query?: never;
@@ -2072,9 +2102,14 @@ export interface components {
             rollover_percent?: string | number | null;
             /**
              * Min Rate
-             * @description Leave out the debts with a lower annual interest rate (percent), with their minimum payments; `null` keeps every debt.
+             * @description Leave out the debts with a lower annual interest rate (percent), with their minimum payments; `null` keeps every debt. Ignored when `include_account_ids` is given.
              */
             min_rate?: string | number | null;
+            /**
+             * Include Account Ids
+             * @description Plan exactly these debts, intersected with the open ones that have terms and a balance owed; `null` keeps every debt (subject to `min_rate`).
+             */
+            include_account_ids?: number[] | null;
             /**
              * Today
              * @description The plan starts the month after this day.
@@ -2113,6 +2148,45 @@ export interface components {
             total_paid: number;
             /** Total Charges */
             total_charges: number;
+        };
+        /**
+         * DebtPlanStateIn
+         * @description The payoff planner state to save; everything replaces what was saved.
+         */
+        DebtPlanStateIn: {
+            /**
+             * Min Rate
+             * @description Leave out the debts with a lower annual interest rate (percent); `null` leaves no threshold.
+             */
+            min_rate?: string | number | null;
+            /**
+             * Included Account Ids
+             * @description The debts included in the plan; `null` saves no selection.
+             */
+            included_account_ids?: number[] | null;
+            /**
+             * Lump Sums
+             * @default []
+             */
+            lump_sums: components["schemas"]["LumpSumIn"][];
+        };
+        /**
+         * DebtPlanStateOut
+         * @description The payoff planner state saved in the book, recalled on every device.
+         */
+        DebtPlanStateOut: {
+            /**
+             * Min Rate
+             * @description Debts with a lower annual rate are left out; `null` if none.
+             */
+            min_rate: string | null;
+            /**
+             * Included Account Ids
+             * @description The debts included in the plan; `null` when the planner state was never saved, so the selection is derived from `min_rate`.
+             */
+            included_account_ids: number[] | null;
+            /** Lump Sums */
+            lump_sums: components["schemas"]["LumpSumOut"][];
         };
         /**
          * DebtStatusOut
@@ -2687,6 +2761,19 @@ export interface components {
              * Date
              * Format: date
              * @description Any day of the month it is paid in.
+             */
+            date: string;
+            /** Amount */
+            amount: number;
+        };
+        /**
+         * LumpSumOut
+         * @description A one-off extra payment.
+         */
+        LumpSumOut: {
+            /**
+             * Date
+             * Format: date
              */
             date: string;
             /** Amount */
@@ -6868,6 +6955,158 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DebtPlanOut"];
+                };
+            };
+            /** @description The body is not valid JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing or invalid access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Entity not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict with the stored data */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The body is too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid request or domain rule */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The identity provider's keys are unreachable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_plan_state_api_v1_debts_plan_state_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DebtPlanStateOut"];
+                };
+            };
+            /** @description Missing or invalid access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Entity not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict with the stored data */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid request or domain rule */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The identity provider's keys are unreachable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    put_plan_state_api_v1_debts_plan_state_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DebtPlanStateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DebtPlanStateOut"];
                 };
             };
             /** @description The body is not valid JSON */
