@@ -26,10 +26,13 @@ __all__ = [
     "DebtPayoffOut",
     "DebtPlanIn",
     "DebtPlanOut",
+    "DebtPlanStateIn",
+    "DebtPlanStateOut",
     "DebtStatusOut",
     "LoanPaymentIn",
     "LoanPaymentSplitOut",
     "LumpSumIn",
+    "LumpSumOut",
     "PlanMonthOut",
     "ScheduleDebtIn",
     "ScheduleDebtOut",
@@ -88,6 +91,13 @@ class LumpSumIn(InputModel):
     amount: PositiveAmount
 
 
+class LumpSumOut(OutputModel):
+    """A one-off extra payment."""
+
+    date: Date
+    amount: PositiveAmount
+
+
 class DebtPlanIn(InputModel):
     """How to simulate paying off the debts."""
 
@@ -104,7 +114,14 @@ class DebtPlanIn(InputModel):
     min_rate: Percent | None = Field(
         default=None,
         description="Leave out the debts with a lower annual interest rate "
-        "(percent), with their minimum payments; `null` keeps every debt.",
+        "(percent), with their minimum payments; `null` keeps every debt. "
+        "Ignored when `include_account_ids` is given.",
+    )
+    include_account_ids: list[Id] | None = Field(
+        default=None,
+        description="Plan exactly these debts, intersected with the open "
+        "ones that have terms and a balance owed; `null` keeps every debt "
+        "(subject to `min_rate`).",
     )
     today: Date | None = Field(
         default=None, description="The plan starts the month after this day."
@@ -151,6 +168,34 @@ class DebtPlanOut(OutputModel):
     total_interest: int
     total_paid: int
     total_charges: int
+
+
+class DebtPlanStateIn(InputModel):
+    """The payoff planner state to save; everything replaces what was saved."""
+
+    min_rate: Percent | None = Field(
+        default=None,
+        description="Leave out the debts with a lower annual interest rate "
+        "(percent); `null` leaves no threshold.",
+    )
+    included_account_ids: list[Id] | None = Field(
+        default=None,
+        description="The debts included in the plan; `null` saves no selection.",
+    )
+    lump_sums: list[LumpSumIn] = Field(default=[], max_length=MAX_LUMP_SUMS)
+
+
+class DebtPlanStateOut(OutputModel):
+    """The payoff planner state saved in the book, recalled on every device."""
+
+    min_rate: DecimalStr | None = Field(
+        description="Debts with a lower annual rate are left out; `null` if none."
+    )
+    included_account_ids: list[int] | None = Field(
+        description="The debts included in the plan; `null` when the planner "
+        "state was never saved, so the selection is derived from `min_rate`.",
+    )
+    lump_sums: list[LumpSumOut]
 
 
 class LoanPaymentSplitOut(OutputModel):

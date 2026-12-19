@@ -14,6 +14,8 @@ from picciuli_api.schemas.base import Date, PathId, QueryDate, QueryId
 from picciuli_api.schemas.debts import (
     DebtPlanIn,
     DebtPlanOut,
+    DebtPlanStateIn,
+    DebtPlanStateOut,
     DebtStatusOut,
     LoanPaymentIn,
     LoanPaymentSplitOut,
@@ -57,7 +59,34 @@ def plan_payoff(book: BookDep, body: DebtPlanIn) -> DebtPlanOut:
             rollover=body.rollover,
             rollover_percent=body.rollover_percent,
             min_rate=body.min_rate,
+            include_account_ids=body.include_account_ids,
             today=body.today,
+        )
+    )
+
+
+@router.get("/plan-state")
+def get_plan_state(book: BookDep) -> DebtPlanStateOut:
+    """The payoff planner state saved in the book.
+
+    `included_account_ids` is `null` when the planner state was never
+    saved; the selection is then derived from `min_rate` by the client.
+    """
+    return DebtPlanStateOut.model_validate(book.debts.plan_state())
+
+
+@router.put("/plan-state")
+def put_plan_state(book: BookDep, body: DebtPlanStateIn) -> DebtPlanStateOut:
+    """Save the payoff planner state, replacing everything saved before.
+
+    The threshold, the included debts and the one-off payments are all
+    replaced at once; read the current state first to change part of it.
+    """
+    return DebtPlanStateOut.model_validate(
+        book.debts.save_plan_state(
+            min_rate=body.min_rate,
+            included_account_ids=body.included_account_ids,
+            lump_sums=[LumpSum(item.date, item.amount) for item in body.lump_sums],
         )
     )
 

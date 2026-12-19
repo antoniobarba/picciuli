@@ -284,6 +284,14 @@ export function belowRate(debt: DebtStatus, minRate: string | null): boolean {
   return minRate !== null && debtRate(debt) < Number(minRate);
 }
 
+/** The account ids the planner starts with: every debt at or above the rate threshold. */
+export function selectionFromRate(
+  debts: readonly DebtStatus[],
+  minRate: string | null,
+): number[] {
+  return debts.filter((debt) => !belowRate(debt, minRate)).map((debt) => debt.account.id);
+}
+
 /** Most one-off payments in a plan, as the API accepts. */
 export const MAX_LUMP_SUMS = 100;
 
@@ -291,17 +299,6 @@ export const MAX_LUMP_SUMS = 100;
 export interface LumpDraft {
   date: string;
   amount: string;
-}
-
-/** The one-off payments to remember, relative dates (`+30`, `today`) fixed to the day they mean now. */
-export function lumpsToStore(drafts: readonly LumpDraft[], today: Day): LumpDraft[] {
-  return drafts.map((draft) => {
-    try {
-      return { ...draft, date: parseDate(draft.date, today) };
-    } catch {
-      return draft;
-    }
-  });
 }
 
 /** The remembered one-off payments that are still to come; anything malformed is dropped. */

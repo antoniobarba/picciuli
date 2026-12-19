@@ -4759,6 +4759,188 @@
         ]
       }
     },
+    "/api/v1/debts/plan-state": {
+      "get": {
+        "tags": [
+          "debts"
+        ],
+        "summary": "Get Plan State",
+        "description": "The payoff planner state saved in the book.\n\n`included_account_ids` is `null` when the planner state was never\nsaved; the selection is then derived from `min_rate` by the client.",
+        "operationId": "get_plan_state_api_v1_debts_plan_state_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DebtPlanStateOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Entity not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict with the stored data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request or domain rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The identity provider's keys are unreachable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "debts"
+        ],
+        "summary": "Put Plan State",
+        "description": "Save the payoff planner state, replacing everything saved before.\n\nThe threshold, the included debts and the one-off payments are all\nreplaced at once; read the current state first to change part of it.",
+        "operationId": "put_plan_state_api_v1_debts_plan_state_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DebtPlanStateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DebtPlanStateOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Entity not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict with the stored data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request or domain rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The identity provider's keys are unreachable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not valid JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/debts/{account_id}/payment-split": {
       "get": {
         "tags": [
@@ -11462,7 +11644,24 @@
               }
             ],
             "title": "Min Rate",
-            "description": "Leave out the debts with a lower annual interest rate (percent), with their minimum payments; `null` keeps every debt."
+            "description": "Leave out the debts with a lower annual interest rate (percent), with their minimum payments; `null` keeps every debt. Ignored when `include_account_ids` is given."
+          },
+          "include_account_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer",
+                  "maximum": 9.223372036854776e+18,
+                  "minimum": 1.0
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Include Account Ids",
+            "description": "Plan exactly these debts, intersected with the open ones that have terms and a balance owed; `null` keeps every debt (subject to `min_rate`)."
           },
           "today": {
             "anyOf": [
@@ -11575,6 +11774,104 @@
         ],
         "title": "DebtPlanOut",
         "description": "A month-by-month payoff simulation, highest interest rate first."
+      },
+      "DebtPlanStateIn": {
+        "properties": {
+          "min_rate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,4}(\\.[0-9]{1,8})?$"
+              },
+              {
+                "type": "number",
+                "maximum": 1000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Rate",
+            "description": "Leave out the debts with a lower annual interest rate (percent); `null` leaves no threshold."
+          },
+          "included_account_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer",
+                  "maximum": 9.223372036854776e+18,
+                  "minimum": 1.0
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Included Account Ids",
+            "description": "The debts included in the plan; `null` saves no selection."
+          },
+          "lump_sums": {
+            "items": {
+              "$ref": "#/components/schemas/LumpSumIn"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Lump Sums",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "DebtPlanStateIn",
+        "description": "The payoff planner state to save; everything replaces what was saved."
+      },
+      "DebtPlanStateOut": {
+        "properties": {
+          "min_rate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Rate",
+            "description": "Debts with a lower annual rate are left out; `null` if none."
+          },
+          "included_account_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Included Account Ids",
+            "description": "The debts included in the plan; `null` when the planner state was never saved, so the selection is derived from `min_rate`."
+          },
+          "lump_sums": {
+            "items": {
+              "$ref": "#/components/schemas/LumpSumOut"
+            },
+            "type": "array",
+            "title": "Lump Sums"
+          }
+        },
+        "type": "object",
+        "required": [
+          "min_rate",
+          "included_account_ids",
+          "lump_sums"
+        ],
+        "title": "DebtPlanStateOut",
+        "description": "The payoff planner state saved in the book, recalled on every device."
       },
       "DebtStatusOut": {
         "properties": {
@@ -13069,6 +13366,28 @@
           "amount"
         ],
         "title": "LumpSumIn",
+        "description": "A one-off extra payment."
+      },
+      "LumpSumOut": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "amount": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Amount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "amount"
+        ],
+        "title": "LumpSumOut",
         "description": "A one-off extra payment."
       },
       "MeOut": {

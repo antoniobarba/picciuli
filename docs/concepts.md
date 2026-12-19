@@ -216,9 +216,14 @@ month by month: every debt accrues interest and gets its minimum payment, and
 what is left of the budget (the first month's minimum payments, plus an extra
 payment every month and one-off lump sums) goes to the debt with the highest
 interest rate first (the *avalanche* method), which costs the least interest.
-`min_rate` leaves out the debts with a lower rate, with their minimum
-payments: a cheap mortgage, for example, can be paid as agreed while the
-plan targets the expensive debts.
+`include_account_ids` plans exactly the selected open debts; `min_rate` leaves
+out the debts with a lower rate, with their minimum payments: a cheap mortgage,
+for example, can be paid as agreed while the plan targets the expensive debts.
+[`plan_state`][picciuli.services.DebtService.plan_state] and
+[`save_plan_state`][picciuli.services.DebtService.save_plan_state] remember the
+planner's choices — the rate threshold, which debts are in the plan and the
+one-off lump sums — in the book itself, so any device recalls them next
+session.
 
 A loan's fixed charges are paid every month it is still owed, as part of its
 payment, but do not reduce it: the forecasts and the plans report them apart

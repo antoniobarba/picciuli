@@ -3,19 +3,59 @@ import {
   balanceFromOwed,
   durationLabel,
   emptyTermsDraft,
-  lumpsToStore,
   NEW_CATEGORY,
   owedText,
   parseMinRate,
   parsePercent,
   payoffLabel,
   restoreLumps,
+  selectionFromRate,
   termsBody,
 } from './debts';
+import type { DebtStatus } from '../api/types';
 import { NONE_ID } from './forms';
 import { MoneyFormat } from './money';
 
 const money = new MoneyFormat('€', 2);
+
+/** A tracked debt with the given account id and annual rate, for selection tests. */
+function debt(id: number, rate: number): DebtStatus {
+  return {
+    account: {
+      id,
+      name: `Debt ${id}`,
+      type: 'credit_card',
+      account_class: 'liability',
+      opening_balance: 0,
+      opening_date: null,
+      notes: null,
+      position: id,
+      closed_on: null,
+      is_closed: false,
+      debt_terms: {
+        annual_rate: String(rate),
+        payment: 10000,
+        payment_percent: null,
+        payment_full_amount: null,
+        due_day: 1,
+        statement_day: null,
+        credit_limit: null,
+        payment_account_id: null,
+        interest_category_id: null,
+        propose_interest: false,
+        propose_minimum: false,
+        charges: [],
+      },
+    },
+    balance: -100000,
+    owed: 100000,
+    minimum_payment: 10000,
+    next_due: '2026-12-15',
+    payoff: null,
+    interest_to_payoff: null,
+    charges_to_payoff: null,
+  };
+}
 
 describe('owed amounts', () => {
   it('turns what you owe into a negative balance and back', () => {
@@ -110,20 +150,14 @@ describe('planner choices', () => {
     expect(() => parseMinRate('-1')).toThrow(/minimum rate/);
   });
 
-  it('remembers one-off payments on fixed days and forgets past or malformed ones', () => {
+  it('selects the debts at or above the rate threshold', () => {
+    const debts = [debt(1, 19.9), debt(2, 3.5), debt(3, 4)];
+    expect(selectionFromRate(debts, '4')).toEqual([1, 3]);
+    expect(selectionFromRate(debts, null)).toEqual([1, 2, 3]);
+  });
+
+  it('reminds of one-off payments that are still to come and forgets past or malformed ones', () => {
     const today = '2026-11-29';
-    expect(
-      lumpsToStore(
-        [
-          { date: '+3', amount: '10' },
-          { date: 'soon', amount: '' },
-        ],
-        today,
-      ),
-    ).toEqual([
-      { date: '2026-12-02', amount: '10' },
-      { date: 'soon', amount: '' },
-    ]);
     expect(
       restoreLumps(
         [

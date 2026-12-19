@@ -220,6 +220,91 @@ def test_loan_payments_and_plans(alice: TestClient) -> None:
     assert occurrence["splits"][-1]["amount"] == -37394
 
 
+def test_plan_state_saves_and_plans_selected(alice: TestClient) -> None:
+    create_account(alice, "Checking")
+    mortgage = create_account(
+        alice,
+        "Mortgage",
+        "mortgage",
+        opening_balance=-15000000,
+        debt_terms={"annual_rate": "3", "payment": 80000},
+    )
+    card = create_account(
+        alice,
+        "Card",
+        "credit_card",
+        opening_balance=-200000,
+        debt_terms={"annual_rate": "24", "payment": 5000},
+    )
+    url = f"{API}/debts/plan-state"
+    # Never saved: no selection, so clients derive it from the threshold.
+    assert alice.get(url).json() == {
+        "min_rate": None,
+        "included_account_ids": None,
+        "lump_sums": [],
+    }
+
+    response = alice.put(
+        url,
+        json={
+            "min_rate": "5",
+            "included_account_ids": [card["id"]],
+            "lump_sums": [{"date": "2026-06-01", "amount": 50000}],
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert response.json() == {
+        "min_rate": "5",
+        "included_account_ids": [card["id"]],
+        "lump_sums": [{"date": "2026-06-01", "amount": 50000}],
+    }
+    # Saved in the book, not the browser: it is recalled as it was saved.
+    assert alice.get(url).json() == response.json()
+
+    # An explicit selection plans exactly the selected debts and ignores min_rate.
+    plan = alice.post(
+        f"{API}/debts/plan",
+        json={
+            "include_account_ids": [card["id"]],
+            "min_rate": "5",
+            "today": "2025-01-31",
+        },
+    ).json()
+    assert [d["account_id"] for d in plan["debts"]] == [card["id"]]
+    assert plan["min_rate"] is None
+
+    # Saving replaces everything: the threshold and the lump sums are gone,
+    # and the selection comes back sorted by account id.
+    response = alice.put(
+        url, json={"included_account_ids": [card["id"], mortgage["id"]]}
+    )
+    assert response.json() == {
+        "min_rate": None,
+        "included_account_ids": [mortgage["id"], card["id"]],
+        "lump_sums": [],
+    }
+    both = alice.post(f"{API}/debts/plan", json={"today": "2025-01-31"}).json()["debts"]
+    assert len(both) == 2
+
+    # An account that does not exist is refused, and nothing is saved.
+    response = alice.put(url, json={"included_account_ids": [999999]})
+    assert response.status_code == 404
+    assert alice.get(url).json()["included_account_ids"] == [
+        mortgage["id"],
+        card["id"],
+    ]
+    # Malformed input is refused by pydantic before the service sees it.
+    assert alice.put(url, json={"min_rate": "-1"}).status_code == 422
+    assert alice.put(url, json={"included_account_ids": [0]}).status_code == 422
+    assert (
+        alice.put(
+            url,
+            json={"lump_sums": [{"date": "2026-06-01", "amount": 0}]},
+        ).status_code
+        == 422
+    )
+
+
 def test_loan_payments_include_fixed_charges(alice: TestClient) -> None:
     checking = create_account(alice, "Checking")
     insurance = create_category(alice, "Insurance")

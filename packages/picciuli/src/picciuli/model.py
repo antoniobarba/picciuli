@@ -47,6 +47,7 @@ __all__ = [
     "DebtLinkKind",
     "DebtPayoff",
     "DebtPlan",
+    "DebtPlanState",
     "DebtStatus",
     "DebtTerms",
     "ExchangeRate",
@@ -1524,6 +1525,25 @@ class DebtPlan:
     total_paid: int
     total_charges: int = 0
     min_rate: Decimal | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class DebtPlanState:
+    """The payoff planner state saved in a book, recalled on every device.
+
+    Attributes:
+        min_rate: The interest-rate threshold in percent (0 to 1000): debts
+            with a lower annual rate are unchecked; `None` leaves no
+            threshold.
+        included_account_ids: The accounts included in the plan, or `None`
+            when the planner state was never saved — user interfaces then
+            derive the selection from `min_rate` themselves.
+        lump_sums: The saved one-off payments, in the order they were added.
+    """
+
+    min_rate: Decimal | None = None
+    included_account_ids: tuple[int, ...] | None = None
+    lump_sums: tuple[LumpSum, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

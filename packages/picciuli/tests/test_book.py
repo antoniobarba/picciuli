@@ -17,9 +17,11 @@ from picciuli import (
     ConflictError,
     CostMethod,
     DebtCharge,
+    DebtPlanState,
     DebtTerms,
     ExternalSplit,
     GoalPriority,
+    LumpSum,
     SchemaVersionError,
     Trade,
     TradeKind,
@@ -379,6 +381,9 @@ def test_version_3_is_upgraded_to_version_4_without_losing_data(
         "debt_charges",
         "schedule_debts",
         "savings_goals",
+        "debt_plan_settings",
+        "debt_plan_included",
+        "debt_plan_lump_sums",
     }
     assert after["schedules"] == after["schedule_splits"] == []
     assert after["debt_terms"] == after["debt_charges"] == after["schedule_debts"] == []
@@ -387,7 +392,7 @@ def test_version_3_is_upgraded_to_version_4_without_losing_data(
     assert after["accounts"] == _without_goal(before["accounts"])
     assert dict(after["meta"]) == {  # type: ignore[arg-type]
         **dict(before["meta"]),  # type: ignore[arg-type]
-        "schema_version": "10",
+        "schema_version": "11",
         "number_format": "en",
         "period_start_day": "",
         "period_weekend_shift": "1",
@@ -488,13 +493,16 @@ def test_version_4_is_upgraded_to_version_5_without_losing_data(
         "debt_charges",
         "schedule_debts",
         "savings_goals",
+        "debt_plan_settings",
+        "debt_plan_included",
+        "debt_plan_lump_sums",
     }
     assert after["debt_terms"] == after["debt_charges"] == after["schedule_debts"] == []
     assert after["savings_goals"] == []
     assert after["accounts"] == _without_goal(before["accounts"])
     assert dict(after["meta"]) == {  # type: ignore[arg-type]
         **dict(before["meta"]),  # type: ignore[arg-type]
-        "schema_version": "10",
+        "schema_version": "11",
         "number_format": "en",
     }
     assert after["categories"] == [(*row, None) for row in before["categories"]]
@@ -557,15 +565,22 @@ def test_version_5_is_upgraded_through_every_step_without_losing_data(
 
     # 5 -> 6 adds `debt_charges`; 6 -> 7 converts goals; 7 -> 8 adds the
     # optional full-payment amount to card terms; 8 -> 9 adds the category
-    # colour; 9 -> 10 inserts the number-format default.
+    # colour; 9 -> 10 inserts the number-format default; 10 -> 11 creates
+    # the empty debt planner tables.
     after = _rows(path)
-    assert set(after) == set(before) | {"debt_charges", "savings_goals"}
+    assert set(after) == set(before) | {
+        "debt_charges",
+        "savings_goals",
+        "debt_plan_settings",
+        "debt_plan_included",
+        "debt_plan_lump_sums",
+    }
     assert after["debt_charges"] == []
     assert after["savings_goals"] == [
         (1, 1, "Checking", 250000, 250000, None, "normal")
     ]
     assert after["accounts"] == _without_goal(before["accounts"])
-    assert ("schema_version", "10") in after["meta"]
+    assert ("schema_version", "11") in after["meta"]
     assert after["debt_terms"] == [(*row, None) for row in before["debt_terms"]]
     assert after["categories"] == [(*row, None) for row in before["categories"]]
     for table in set(before) - {"meta", "accounts", "debt_terms", "categories"}:
@@ -667,7 +682,7 @@ def test_version_6_is_upgraded_to_savings_goals_after_a_backup(
     assert {g.priority for g in goals} == {GoalPriority.NORMAL}
     after = _rows(path)
     assert after["accounts"] == _without_goal(before["accounts"])
-    assert ("schema_version", "10") in after["meta"]
+    assert ("schema_version", "11") in after["meta"]
     assert after["categories"] == [(*row, None) for row in before["categories"]]
     for table in set(before) - {"meta", "accounts", "categories"}:
         assert after[table] == before[table], table
@@ -735,9 +750,15 @@ def test_version_8_is_upgraded_to_version_9_without_losing_data(
         connection.execute("PRAGMA foreign_keys=OFF")
         connection.executescript(_V8_CATEGORIES)
         connection.execute("PRAGMA foreign_keys=ON")
-        # A version 9 book has no number format yet: drop the row version 10
-        # would have added, then rewind the version.
+        # A version 9 book has no number format yet and version 10 no
+        # planner tables: drop the rows and tables the later versions add,
+        # then rewind the version.
         connection.execute("DELETE FROM meta WHERE key = 'number_format'")
+        connection.executescript(
+            "DROP TABLE debt_plan_settings;"
+            "DROP TABLE debt_plan_included;"
+            "DROP TABLE debt_plan_lump_sums;"
+        )
         connection.execute("UPDATE meta SET value = '8' WHERE key = 'schema_version'")
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
     before = _rows(path)
@@ -748,7 +769,7 @@ def test_version_8_is_upgraded_to_version_9_without_losing_data(
     assert after["categories"] == [(*row, None) for row in before["categories"]]
     assert dict(after["meta"]) == {  # type: ignore[arg-type]
         **dict(before["meta"]),  # type: ignore[arg-type]
-        "schema_version": "10",
+        "schema_version": "11",
         "number_format": "en",
     }
     for table in set(before) - {"meta", "categories"}:
@@ -786,10 +807,16 @@ def test_version_9_is_upgraded_to_version_10_without_losing_data(
         book.transactions.record_expense(
             d(2), 500, account_id=checking.id, category_id=food.id
         )
-    # Version 10 only adds the number format setting: a version 9 file is the
-    # current one without that row, with the old version number.
+    # Version 10 only adds the number format setting and version 11 the
+    # planner tables: a version 9 file is the current one without the row
+    # and tables the later versions add, with the old version number.
     with closing(sqlite3.connect(path)) as connection, connection:
         connection.execute("DELETE FROM meta WHERE key = 'number_format'")
+        connection.executescript(
+            "DROP TABLE debt_plan_settings;"
+            "DROP TABLE debt_plan_included;"
+            "DROP TABLE debt_plan_lump_sums;"
+        )
         connection.execute("UPDATE meta SET value = '9' WHERE key = 'schema_version'")
     before = _rows(path)
 
@@ -798,9 +825,15 @@ def test_version_9_is_upgraded_to_version_10_without_losing_data(
     after = _rows(path)
     assert dict(after["meta"]) == {  # type: ignore[arg-type]
         **dict(before["meta"]),  # type: ignore[arg-type]
-        "schema_version": "10",
+        "schema_version": "11",
         "number_format": "en",
     }
+    assert (
+        after["debt_plan_settings"]
+        == after["debt_plan_included"]
+        == after["debt_plan_lump_sums"]
+        == []
+    )
     for table in set(before) - {"meta"}:
         assert after[table] == before[table], table
 
@@ -818,6 +851,80 @@ def test_version_9_is_upgraded_to_version_10_without_losing_data(
         assert book.settings.update(number_format="eu").number_format == "eu"
         (food,) = book.categories.list()
         assert food.color == "#ff0000"
+        assert book.accounts.balance(checking.id) == -500
+    # The upgraded file has exactly the current schema: it can be imported.
+    with Book.in_memory() as copy:
+        assert copy.import_file(path).transactions == 1
+
+
+def test_version_10_is_upgraded_to_version_11_without_losing_data(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "v10.db"
+    with Book.open(path) as book:
+        checking = book.accounts.create("Checking", AccountType.CHECKING)
+        card = book.accounts.create(
+            "Card", AccountType.CREDIT_CARD, opening_balance=-100000
+        )
+        book.debts.set_terms(card.id, DebtTerms(Decimal("19.9"), payment=2500))
+        book.transactions.record_expense(d(2), 500, account_id=checking.id)
+        # Planner state saved by version 11 and later; the version 10 file
+        # will not have it, so the upgrade recreates the empty tables.
+        book.debts.save_plan_state(
+            min_rate=Decimal("5"),
+            included_account_ids=(card.id,),
+            lump_sums=(LumpSum(d(15, 2), 50000),),
+        )
+    with closing(sqlite3.connect(path)) as connection, connection:
+        connection.executescript(
+            "DROP TABLE debt_plan_settings;"
+            "DROP TABLE debt_plan_included;"
+            "DROP TABLE debt_plan_lump_sums;"
+        )
+        connection.execute("UPDATE meta SET value = '10' WHERE key = 'schema_version'")
+    before = _rows(path)
+
+    Book.open(path).close()
+
+    after = _rows(path)
+    assert set(after) == set(before) | {
+        "debt_plan_settings",
+        "debt_plan_included",
+        "debt_plan_lump_sums",
+    }
+    assert (
+        after["debt_plan_settings"]
+        == after["debt_plan_included"]
+        == after["debt_plan_lump_sums"]
+        == []
+    )
+    assert ("schema_version", "11") in after["meta"]
+    for table in set(before) - {"meta"}:
+        assert after[table] == before[table], table
+
+    fresh = file_engine(tmp_path / "fresh.db")
+    prepare_schema(fresh)
+    upgraded = file_engine(path)
+    try:
+        assert _structure(upgraded) == _structure(fresh)
+    finally:
+        fresh.dispose()
+        upgraded.dispose()
+
+    with Book.open(path) as book:
+        # The planner starts unsaved, so interfaces derive the selection.
+        assert book.debts.plan_state() == DebtPlanState()
+        state = book.debts.save_plan_state(
+            min_rate=Decimal("5"),
+            included_account_ids=(card.id,),
+            lump_sums=(LumpSum(d(15, 2), 50000),),
+        )
+        assert state == DebtPlanState(
+            min_rate=Decimal("5"),
+            included_account_ids=(card.id,),
+            lump_sums=(LumpSum(d(15, 2), 50000),),
+        )
+        assert book.debts.plan_state() == state
         assert book.accounts.balance(checking.id) == -500
     # The upgraded file has exactly the current schema: it can be imported.
     with Book.in_memory() as copy:

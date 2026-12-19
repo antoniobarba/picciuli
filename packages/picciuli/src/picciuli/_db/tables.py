@@ -156,6 +156,50 @@ class DebtChargeRow(Base):
     label: Mapped[str | None] = mapped_column(String)
 
 
+class DebtPlanSettingsRow(Base):
+    """The saved planner state of a book.
+
+    A single row (id 1): its existence means the planner state was saved,
+    which distinguishes an explicitly empty selection from never configured.
+    """
+
+    __tablename__ = "debt_plan_settings"
+    __table_args__ = (
+        CheckConstraint("id = 1", name="ck_debt_plan_settings_singleton"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # Minimum rate threshold, percent scaled by 10**8 (see picciuli._decimal.SCALE);
+    # NULL leaves the threshold unset.
+    min_rate: Mapped[int | None] = mapped_column(Integer)
+
+
+class DebtPlanIncludedRow(Base):
+    """A debt the planner includes.
+
+    One row per included debt; meaningful only once the settings row exists.
+    """
+
+    __tablename__ = "debt_plan_included"
+
+    account_id: Mapped[int] = mapped_column(
+        ForeignKey("accounts.id", ondelete="CASCADE"), primary_key=True
+    )
+
+
+class DebtPlanLumpSumRow(Base):
+    """A one-off extra payment saved by the planner."""
+
+    __tablename__ = "debt_plan_lump_sums"
+    __table_args__ = (
+        CheckConstraint("amount > 0", name="ck_debt_plan_lump_sum_amount"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    date: Mapped[dt.date] = mapped_column(Date)
+    amount: Mapped[int] = mapped_column(Integer)
+
+
 class SavingsGoalRow(Base):
     """Money set aside by hand in one account for a purpose."""
 

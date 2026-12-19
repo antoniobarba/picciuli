@@ -2367,6 +2367,19 @@ input[type='range'] {
   flex-direction: column;
 }
 
+/* The "In the plan" tick of a debt card: readable while the rest is dimmed. */
+.debt-plan-toggle {
+  padding: 0.4rem 1rem 0;
+  font-size: 0.85rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+/* Debts left out of the plan: dimmed, but the tick stays easy to find. */
+.debt-card.outside > :not(.debt-plan-toggle) {
+  opacity: 0.55;
+}
+
 .debt-owed {
   font-size: 1.15rem;
 }
