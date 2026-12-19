@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Deploy the home stack when master is pushed to origin — synchronously:
+# the push waits for the deploy, and a failed deploy (non-zero exit from
+# deploy-home.sh) aborts the push, so code that fails to deploy never
+# reaches origin unnoticed. `git push --no-verify` skips this hook.
+#
+# One-time setup per clone (hooks are not cloned):
+#   git config core.hooksPath deploy/hooks
+remote="$1"
+
+# stdin: one line per pushed ref: "<local ref> <local sha> <remote ref> <remote sha>"
+while read -r _local_ref local_sha remote_ref _remote_sha; do
+    if [ "$remote" = origin ] &&
+        [ "$remote_ref" = refs/heads/master ] &&
+        [ "$local_sha" != 0000000000000000000000000000000000000000 ]; then # not a deletion
+        # deploy-home.sh builds the working tree, so uncommitted changes
+        # would ship with this push: say so, but do not block on it.
+        if [ -n "$(git status --porcelain)" ]; then
+            echo "picciuli: warning — the working tree is dirty; the deploy includes uncommitted changes" >&2
+        fi
+        echo "picciuli: deploying the home stack (the push waits for it)…" >&2
+        "$(git rev-parse --show-toplevel)/deploy/deploy-home.sh" || exit 1
+    fi
+done

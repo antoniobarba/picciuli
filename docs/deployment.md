@@ -112,6 +112,13 @@ The examples below use `app.picciuli.party`, `api.picciuli.party` and
    `docker compose -f deploy/compose.yml -f deploy/compose.home.yml
    --env-file deploy/.env --profile tunnel stop cloudflared`.
 
+6. **Deploy on push (optional).** `deploy/hooks/pre-push` runs
+   `deploy/deploy-home.sh` when `master` is pushed to `origin`,
+   synchronously: the push waits for the deploy, and a failed deploy
+   aborts the push (`git push --no-verify` skips the hook). Hooks are
+   per-clone and not downloaded with the repo, so point each checkout
+   at them once with `git config core.hooksPath deploy/hooks`.
+
 For the VM deployment below, the original Caddyfile and published ports remain
 unchanged; do not use the home-server override there.
 
