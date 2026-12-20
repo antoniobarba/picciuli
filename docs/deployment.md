@@ -25,6 +25,9 @@ Zitadel and Postgres services in Docker Compose. Cloudflare terminates public
 HTTPS and sends traffic through an outbound tunnel to Caddy on the private
 Docker network. Nothing listens on the host's public HTTP/HTTPS ports, and no
 router port forwarding is required. Docker must be installed and running.
+On a server too slow to build, use `deploy/deploy-server.sh` from a
+development checkout instead: it builds the images for the server's platform
+on the dev machine, transfers them over SSH and restarts the stack there.
 
 The examples below use `app.picciuli.party`, `api.picciuli.party` and
 `auth.picciuli.party`. Replace them if you choose different hostnames.
@@ -113,7 +116,7 @@ The examples below use `app.picciuli.party`, `api.picciuli.party` and
    --env-file deploy/.env --profile tunnel stop cloudflared`.
 
 6. **Deploy on push (optional).** `deploy/hooks/pre-push` runs
-   `deploy/deploy-home.sh` when `master` is pushed to `origin`,
+   `deploy/deploy-local.sh` when `master` is pushed to `origin`,
    synchronously: the push waits for the deploy, and a failed deploy
    aborts the push (`git push --no-verify` skips the hook). Hooks are
    per-clone and not downloaded with the repo, so point each checkout

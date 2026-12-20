@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-# Rebuild and redeploy the app on the home server (this machine).
+# Rebuild and redeploy the app locally (this machine), for testing.
 #
-# The home stack builds picciuli-api:home and picciuli-web:home from the
+# The local stack builds picciuli-api:home and picciuli-web:home from the
 # working tree (compose.home.yml overrides the GHCR images with local builds),
 # so deploying new code is just: write code, run this script. Compose only
 # recreates what changed; Postgres, Zitadel, Caddy and the tunnel keep running.
 #
-#   ./deploy/deploy-home.sh
+# To deploy to the home server instead, use deploy-server.sh.
+#
+#   ./deploy/deploy-local.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
